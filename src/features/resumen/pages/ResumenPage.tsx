@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Money } from '../../../shared/components/Money'
 import { Pagination } from '../../../shared/components/Pagination'
 import { formatCantidad, formatRollos, getStockInfo } from '../../../utils/stock'
@@ -97,6 +97,7 @@ function generarCurvaSuave(puntos: Array<{ x: number; y: number }>): string {
 }
 
 export function ResumenPage() {
+  const navigate = useNavigate()
   const { compras, encimadas, articulos, cortes, pagos } = useErpStore()
 
   // Cotización USD persistida en localStorage
@@ -335,6 +336,10 @@ export function ResumenPage() {
     const key = nombre.trim().toLowerCase()
     return telasSeleccionadas.some((n) => n.trim().toLowerCase() === key)
   }
+
+  // Tocar un producto abre su detalle en la sección Artículos.
+  const verArticulo = (id: string) =>
+    navigate(`/articulos?articulo=${encodeURIComponent(id)}`)
 
   const productosFiltrados = useMemo(() => {
     if (telasSeleccionadas.length === 0) return productosResumen
@@ -653,17 +658,19 @@ export function ResumenPage() {
         <button
           type="button"
           onClick={() => setProductosAbiertos((abierto) => !abierto)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5"
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
         >
-          <div>
-            <h2 className="text-base font-semibold text-stone-900">Productos</h2>
-            <p className="mt-0.5 text-xs text-stone-500">
-              Últimos cargados primero · tocá una tela para filtrar y sumar venta, costo y ganancia.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-stone-900">Productos</h2>
           <div className="flex shrink-0 items-center gap-2 text-xs">
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 font-semibold text-stone-700">
-              {telasSeleccionadas.length > 0 ? totalesSeleccion.prendas : totalPrendas} prendas
+            <span
+              title={`${(telasSeleccionadas.length > 0
+                ? totalesSeleccion.prendas
+                : totalPrendas
+              ).toLocaleString('es-AR')} prendas`}
+              className="rounded-full bg-stone-100 px-2 py-0.5 font-semibold text-stone-700"
+            >
+              {productosFiltrados.length}{' '}
+              {productosFiltrados.length === 1 ? 'artículo' : 'artículos'}
             </span>
             <span className="font-medium text-amber-700">
               {productosAbiertos ? 'Ocultar' : 'Ver'}
@@ -751,9 +758,19 @@ export function ResumenPage() {
                   return (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 p-3"
+                      role="button"
+                      tabIndex={0}
+                      title={`Ver detalle de ${p.nombre}`}
+                      onClick={() => verArticulo(p.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          verArticulo(p.id)
+                        }
+                      }}
+                      className="flex cursor-pointer items-start justify-between gap-2 rounded-lg border border-stone-200 p-2.5 transition-colors hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-stone-900">
                           {p.nombre}
                         </div>
@@ -768,7 +785,10 @@ export function ResumenPage() {
                                 <button
                                   key={tela.key}
                                   type="button"
-                                  onClick={() => toggleTela(tela.telaNombre)}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    toggleTela(tela.telaNombre)
+                                  }}
                                   aria-pressed={activa}
                                   className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium transition-colors ${
                                     activa
@@ -782,15 +802,23 @@ export function ResumenPage() {
                             })}
                           </div>
                         )}
-                        <div className="mt-0.5 text-[11px] text-emerald-700">
-                          Ganancia <Money value={p.gananciaTotal} />
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+                          <span className="text-stone-600">
+                            Venta total{' '}
+                            <strong className="font-semibold text-stone-900">
+                              <Money value={p.precioVenta * p.cantidad} />
+                            </strong>
+                          </span>
+                          <span className="text-emerald-700">
+                            Ganancia <strong className="font-semibold"><Money value={p.gananciaTotal} /></strong>
+                          </span>
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="text-sm font-semibold text-stone-900">
+                        <div className="text-[11px] font-semibold text-stone-700">
                           <Money value={p.precioVenta} />
                         </div>
-                        <div className="text-[10px] text-stone-400">precio venta</div>
+                        <div className="text-[10px] text-stone-400">c/u</div>
                       </div>
                     </div>
                   )
@@ -806,13 +834,14 @@ export function ResumenPage() {
                     <th className={`${th} text-left`}>Producto</th>
                     <th className={thRight}>Cantidad</th>
                     <th className={thRight}>Precio venta</th>
+                    <th className={thRight}>Venta total</th>
                     <th className={thRight}>Ganancia</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {productosFiltrados.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-12 text-center text-sm text-stone-400">
+                      <td colSpan={5} className="px-4 py-12 text-center text-sm text-stone-400">
                         {productosResumen.length === 0
                           ? 'Todavía no hay productos generados.'
                           : 'Ningún producto usa las telas seleccionadas.'}
@@ -822,7 +851,16 @@ export function ResumenPage() {
                     productosFiltrados.map((p) => {
                       const telasProducto = telasUnicas(p.telas || [])
                       return (
-                        <tr key={p.id} className="transition-colors hover:bg-stone-50/70">
+                        <tr
+                          key={p.id}
+                          tabIndex={0}
+                          title={`Ver detalle de ${p.nombre}`}
+                          onClick={() => verArticulo(p.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') verArticulo(p.id)
+                          }}
+                          className="cursor-pointer transition-colors hover:bg-amber-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                        >
                           <td className={td}>
                             <div className="font-medium text-stone-900">{p.nombre}</div>
                             <div className="text-xs text-stone-500">{p.codigoArticulo}</div>
@@ -834,7 +872,10 @@ export function ResumenPage() {
                                     <button
                                       key={tela.key}
                                       type="button"
-                                      onClick={() => toggleTela(tela.telaNombre)}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        toggleTela(tela.telaNombre)
+                                      }}
                                       aria-pressed={activa}
                                       className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium transition-colors ${
                                         activa
@@ -853,6 +894,9 @@ export function ResumenPage() {
                           <td className={`${tdRight} font-medium`}>
                             <Money value={p.precioVenta} />
                           </td>
+                          <td className={`${tdRight} font-semibold`}>
+                            <Money value={p.precioVenta * p.cantidad} />
+                          </td>
                           <td className={`${tdRight} font-semibold text-emerald-700`}>
                             <Money value={p.gananciaTotal} />
                           </td>
@@ -864,11 +908,6 @@ export function ResumenPage() {
               </table>
             </div>
 
-            {productosFiltrados.length > 8 && (
-              <div className="border-t border-stone-100 px-4 py-2 text-center text-[11px] text-stone-400">
-                Desplazá para ver el resto de los productos
-              </div>
-            )}
           </>
         )}
       </div>

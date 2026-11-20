@@ -51,14 +51,14 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
             <h2 className="text-base font-semibold text-stone-900 sm:text-lg">
               {taller ? 'Editar taller' : 'Nuevo taller'}
             </h2>
-            <p className="mt-0.5 text-xs text-stone-500">
+            <p className="mt-0.5 hidden text-xs text-stone-500 sm:block">
               Contacto, especialidad y datos para asignar cortes.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
           >
             ✕
           </button>
@@ -99,12 +99,12 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2 rounded-md border border-stone-200 bg-stone-50 px-3 py-2">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5">
             <input
               type="checkbox"
               checked={activo}
               onChange={(e) => setActivo(e.target.checked)}
-              className="mt-0.5 accent-amber-600"
+              className="mt-0.5 h-4 w-4 accent-amber-600"
             />
             <span>
               <span className="block text-sm font-medium text-stone-800">Taller activo</span>
@@ -126,19 +126,19 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
                     title={opcion.nombre}
                     aria-label={opcion.nombre}
                     onClick={() => setColor(opcion.valor)}
-                    className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
+                    className={`h-9 w-9 rounded-full border-2 transition-transform hover:scale-110 ${
                       activo ? 'scale-110 border-stone-900' : 'border-white'
                     }`}
                     style={{ backgroundColor: opcion.valor }}
                   />
                 )
               })}
-              <label className="ml-1 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-stone-300 bg-white px-2 text-[11px] font-medium text-stone-600">
+              <label className="ml-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-600">
                 <input
                   type="color"
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
-                  className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                  className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
                 />
                 Otro
               </label>
@@ -172,10 +172,18 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
 
         {/* Acciones */}
         <div className="flex gap-2 border-t border-stone-200 p-3 sm:justify-end sm:p-4">
-          <Button variant="secondary" className="flex-1 sm:flex-none" onClick={onClose}>
+          <Button
+            variant="secondary"
+            className="h-10 flex-1 sm:h-9 sm:flex-none"
+            onClick={onClose}
+          >
             Cancelar
           </Button>
-          <Button className="flex-1 sm:flex-none" onClick={handleSave} disabled={!puedeGuardar}>
+          <Button
+            className="h-10 flex-1 sm:h-9 sm:flex-none"
+            onClick={handleSave}
+            disabled={!puedeGuardar}
+          >
             {taller ? 'Guardar cambios' : 'Crear taller'}
           </Button>
         </div>

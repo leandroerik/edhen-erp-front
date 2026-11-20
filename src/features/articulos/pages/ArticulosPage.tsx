@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react'
-import { Button } from '../../../shared/components/Button'
+import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Money } from '../../../shared/components/Money'
 import { Pagination } from '../../../shared/components/Pagination'
 import { TallerTag } from '../../../shared/components/TallerTag'
@@ -17,8 +17,21 @@ const thRight = `${th} text-right`
 const td = 'px-4 py-2.5 text-sm text-stone-900'
 const tdRight = `${td} text-right tabular-nums`
 
+interface FiltroTaller {
+  id: string
+  nombre: string
+}
+
+function tallerDeArticulo(a: Articulo): FiltroTaller | null {
+  const id = (a.tallerId || '').trim()
+  if (!id || id === 'sin-taller') return null
+  return { id, nombre: (a.tallerNombre || '').trim() || id }
+}
+
 export function ArticulosPage() {
   const { articulos, addArticulo, updateArticulo, deleteArticulo } = useErpStore()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const articuloParam = searchParams.get('articulo')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Articulo | null>(null)
   const [viewing, setViewing] = useState<Articulo | null>(null)
@@ -26,6 +39,25 @@ export function ArticulosPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [mostrarKpis, setMostrarKpis] = useState(false)
+  const [telasSeleccionadas, setTelasSeleccionadas] = useState<string[]>([])
+  const [talleresSeleccionados, setTalleresSeleccionados] = useState<FiltroTaller[]>([])
+
+  // Permite abrir el detalle desde Resumen: /articulos?articulo=<id>
+  useEffect(() => {
+    if (!articuloParam) return
+    const articulo = articulos.find(
+      (a) => a.id === articuloParam || a.codigoArticulo === articuloParam,
+    )
+    if (articulo) setViewing(articulo)
+  }, [articuloParam, articulos])
+
+  const cerrarDetalle = () => {
+    setViewing(null)
+    if (!searchParams.has('articulo')) return
+    const siguientes = new URLSearchParams(searchParams)
+    siguientes.delete('articulo')
+    setSearchParams(siguientes, { replace: true })
+  }
 
   const nextCodigo = siguienteCodigo(
     'ART',
@@ -65,24 +97,72 @@ export function ArticulosPage() {
     }
   }, [articulos])
 
+  const clavesTelas = useMemo(
+    () =>
+      new Set(
+        telasSeleccionadas.map((n) => n.trim().toLowerCase()).filter(Boolean),
+      ),
+    [telasSeleccionadas],
+  )
+
+  const esTelaActiva = (nombre: string) => clavesTelas.has(nombre.trim().toLowerCase())
+
+  // Multi-selección: se muestran los artículos que usan ALGUNA de las telas elegidas.
+  const toggleTela = (nombre: string) => {
+    const key = nombre.trim().toLowerCase()
+    if (!key) return
+    setTelasSeleccionadas((prev) =>
+      prev.some((n) => n.trim().toLowerCase() === key)
+        ? prev.filter((n) => n.trim().toLowerCase() !== key)
+        : [...prev, nombre.trim()],
+    )
+    setPage(1)
+  }
+
+  const clavesTalleres = useMemo(
+    () => new Set(talleresSeleccionados.map((t) => t.id)),
+    [talleresSeleccionados],
+  )
+
+  const esTallerActivo = (id?: string) => !!id && clavesTalleres.has(id.trim())
+
+  // Multi-selección por taller con la misma lógica OR que las telas.
+  const toggleTaller = (taller: FiltroTaller) => {
+    setTalleresSeleccionados((prev) =>
+      prev.some((t) => t.id === taller.id)
+        ? prev.filter((t) => t.id !== taller.id)
+        : [...prev, taller],
+    )
+    setPage(1)
+  }
+
   const articulosFiltrados = useMemo(() => {
     const q = busqueda.toLowerCase().trim()
-    const lista = q
-      ? articulos.filter((a) => {
-          const enNombre = (a.nombre || '').toLowerCase().includes(q)
-          const enCodigo = a.codigoArticulo.toLowerCase().includes(q)
-          const enDesc = (a.descripcion || '').toLowerCase().includes(q)
-          const enTelas = (a.telas || []).some(
-            (t) =>
-              t.telaNombre.toLowerCase().includes(q) ||
-              t.colorNombre.toLowerCase().includes(q),
-          )
-          return enNombre || enCodigo || enDesc || enTelas
-        })
-      : articulos
+    const lista = articulos.filter((a) => {
+      if (clavesTelas.size > 0) {
+        const usaAlguna = (a.telas || []).some((t) =>
+          clavesTelas.has((t.telaNombre || '').trim().toLowerCase()),
+        )
+        if (!usaAlguna) return false
+      }
+      if (clavesTalleres.size > 0) {
+        const info = tallerDeArticulo(a)
+        if (!info || !clavesTalleres.has(info.id)) return false
+      }
+      if (!q) return true
+      const enNombre = (a.nombre || '').toLowerCase().includes(q)
+      const enCodigo = a.codigoArticulo.toLowerCase().includes(q)
+      const enDesc = (a.descripcion || '').toLowerCase().includes(q)
+      const enTelas = (a.telas || []).some(
+        (t) =>
+          t.telaNombre.toLowerCase().includes(q) ||
+          t.colorNombre.toLowerCase().includes(q),
+      )
+      return enNombre || enCodigo || enDesc || enTelas
+    })
     // Más nuevo primero (código descendente)
     return ordenarPorCodigoDesc(lista, (a) => a.codigoArticulo)
-  }, [articulos, busqueda])
+  }, [articulos, busqueda, clavesTelas, clavesTalleres])
 
   const totalFiltrados = articulosFiltrados.length
   const articulosPaginados = useMemo(() => {
@@ -90,8 +170,19 @@ export function ArticulosPage() {
     return articulosFiltrados.slice(start, start + pageSize)
   }, [articulosFiltrados, page, pageSize])
 
+  const hayFiltros = Boolean(
+    busqueda.trim() || telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0,
+  )
+
   const handleSearchChange = (value: string) => {
     setBusqueda(value)
+    setPage(1)
+  }
+
+  const limpiarFiltros = () => {
+    setBusqueda('')
+    setTelasSeleccionadas([])
+    setTalleresSeleccionados([])
     setPage(1)
   }
 
@@ -105,7 +196,7 @@ export function ArticulosPage() {
       return
     }
     deleteArticulo(articulo.id)
-    if (viewing?.id === articulo.id) setViewing(null)
+    if (viewing?.id === articulo.id) cerrarDetalle()
     if (editing?.id === articulo.id) setEditing(null)
   }
 
@@ -119,18 +210,76 @@ export function ArticulosPage() {
             Costos de producción, telas asignadas y rentabilidad por prenda.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-2">
           <input
             className="h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-sm focus:border-amber-600 focus:outline-none sm:h-9 sm:w-56"
             placeholder="Buscar por prenda, tela o código..."
             value={busqueda}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
-          <Button className="w-full sm:w-auto" onClick={() => setOpen(true)}>
-            + Nuevo artículo
-          </Button>
+          <button
+            type="button"
+            title="Nuevo artículo"
+            aria-label="Nuevo artículo"
+            onClick={() => setOpen(true)}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-amber-700 text-lg font-medium text-white transition-colors hover:bg-amber-800 sm:h-9 sm:w-auto sm:px-3 sm:text-xs"
+          >
+            <span className="sm:hidden">+</span>
+            <span className="hidden sm:inline">+ Nuevo artículo</span>
+          </button>
         </div>
       </div>
+
+      {/* Aparece recién al tocar un tag: muestra solo los seleccionados para quitarlos fácil */}
+      {(telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+          {telasSeleccionadas.length > 0 && (
+            <>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                Telas
+              </span>
+              {telasSeleccionadas.map((nombre) => (
+                <button
+                  key={nombre.trim().toLowerCase()}
+                  type="button"
+                  title={`Quitar ${nombre} del filtro`}
+                  onClick={() => toggleTela(nombre)}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                >
+                  {nombre}
+                  <span className="text-[10px]">✕</span>
+                </button>
+              ))}
+            </>
+          )}
+          {talleresSeleccionados.length > 0 && (
+            <>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                Talleres
+              </span>
+              {talleresSeleccionados.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={`Quitar ${t.nombre} del filtro`}
+                  onClick={() => toggleTaller(t)}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                >
+                  {t.nombre}
+                  <span className="text-[10px]">✕</span>
+                </button>
+              ))}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={limpiarFiltros}
+            className="ml-auto text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
+          >
+            Limpiar ✕
+          </button>
+        </div>
+      )}
 
       {/* Tarjetas KPI de resumen ejecutivo (opcionales) */}
       <div className="flex justify-end">
@@ -205,8 +354,8 @@ export function ArticulosPage() {
       <div className="space-y-3 sm:hidden">
         {totalFiltrados === 0 ? (
           <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
-            {busqueda
-              ? 'No se encontraron artículos con esa búsqueda.'
+            {hayFiltros
+              ? 'No se encontraron artículos con esos filtros.'
               : 'No hay artículos cargados todavía.'}
           </div>
         ) : (
@@ -215,6 +364,7 @@ export function ArticulosPage() {
             const margen = Number(a.margenReal || 0)
             const cantidad = Number(a.cantidadPrendas) || 0
             const telasResumen = telasUnicas(a.telas || [])
+            const infoTaller = tallerDeArticulo(a)
 
             return (
               <div
@@ -248,7 +398,13 @@ export function ArticulosPage() {
                     {telasResumen.length > 0 && (
                       <div className="flex shrink-0 items-center gap-1">
                         {telasResumen.map((t) => (
-                          <TelaTag key={t.key} telaNombre={t.telaNombre} compact />
+                          <TelaTag
+                            key={t.key}
+                            telaNombre={t.telaNombre}
+                            compact
+                            active={esTelaActiva(t.telaNombre)}
+                            onClick={() => toggleTela(t.telaNombre)}
+                          />
                         ))}
                       </div>
                     )}
@@ -258,6 +414,8 @@ export function ArticulosPage() {
                     tallerId={a.tallerId}
                     tallerNombre={a.tallerNombre}
                     className="mt-1"
+                    active={!!infoTaller && esTallerActivo(infoTaller.id)}
+                    onClick={infoTaller ? () => toggleTaller(infoTaller) : undefined}
                   />
                 </div>
 
@@ -326,8 +484,8 @@ export function ArticulosPage() {
             {totalFiltrados === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-sm text-stone-400">
-                  {busqueda
-                    ? 'No se encontraron artículos con esa búsqueda.'
+                  {hayFiltros
+                    ? 'No se encontraron artículos con esos filtros.'
                     : 'No hay artículos cargados todavía.'}
                 </td>
               </tr>
@@ -339,6 +497,7 @@ export function ArticulosPage() {
                 const telasResumen = telasUnicas(a.telas || [])
                 const cantidadPrendas = Number(a.cantidadPrendas) || 0
                 const ventaTotal = (Number(a.precioVenta) || 0) * cantidadPrendas
+                const infoTaller = tallerDeArticulo(a)
 
                 return (
                   <tr
@@ -356,9 +515,19 @@ export function ArticulosPage() {
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
                         {descripcion && <span>{descripcion}</span>}
                         {telasResumen.map((t) => (
-                          <TelaTag key={t.key} telaNombre={t.telaNombre} />
+                          <TelaTag
+                            key={t.key}
+                            telaNombre={t.telaNombre}
+                            active={esTelaActiva(t.telaNombre)}
+                            onClick={() => toggleTela(t.telaNombre)}
+                          />
                         ))}
-                        <TallerTag tallerId={a.tallerId} tallerNombre={a.tallerNombre} />
+                        <TallerTag
+                          tallerId={a.tallerId}
+                          tallerNombre={a.tallerNombre}
+                          active={!!infoTaller && esTallerActivo(infoTaller.id)}
+                          onClick={infoTaller ? () => toggleTaller(infoTaller) : undefined}
+                        />
                       </div>
                     </td>
                     <td className={`${tdRight} text-base font-bold text-stone-900`}>
@@ -440,10 +609,10 @@ export function ArticulosPage() {
       {viewing && (
         <ArticuloDetalleModal
           articulo={viewing}
-          onClose={() => setViewing(null)}
+          onClose={cerrarDetalle}
           onEdit={() => {
             const art = viewing
-            setViewing(null)
+            cerrarDetalle()
             setEditing(art)
           }}
           onDelete={() => handleDelete(viewing)}

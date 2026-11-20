@@ -129,16 +129,23 @@ export function TalleresPage() {
   return (
     <div className="space-y-4">
       {/* Cabecera */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Talleres</h1>
-          <p className="mt-0.5 text-xs text-stone-500 sm:text-sm">
+          <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
             Contacto, especialidad y carga de trabajo de cada taller.
           </p>
         </div>
-        <Button className="w-full sm:w-auto" onClick={abrirNuevo}>
-          + Nuevo taller
-        </Button>
+        <button
+          type="button"
+          title="Nuevo taller"
+          aria-label="Nuevo taller"
+          onClick={abrirNuevo}
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-amber-700 px-3 text-lg font-medium text-white transition-colors hover:bg-amber-800 sm:px-4 sm:text-sm"
+        >
+          <span className="sm:hidden">+</span>
+          <span className="hidden sm:inline">+ Nuevo taller</span>
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs text-stone-500 shadow-sm">

@@ -75,17 +75,17 @@ export function RegistrarPagoModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <div className="flex max-h-[96vh] sm:max-h-[92vh] w-full max-w-lg flex-col rounded-lg bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-stone-200 px-5 py-3">
-          <div>
+      <div className="flex max-h-[96dvh] w-full max-w-lg flex-col rounded-lg bg-white shadow-xl sm:max-h-[92vh]">
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 sm:px-5">
+          <div className="min-w-0">
             <h2 className="text-base font-semibold text-stone-900">Registrar pago a taller</h2>
-            <p className="text-xs text-stone-500">
+            <p className="hidden text-xs text-stone-500 sm:block">
               Se imputa al corte seleccionado. Abajo ves su historial.
             </p>
           </div>
           <button
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
           >
             ✕
           </button>
@@ -105,7 +105,7 @@ export function RegistrarPagoModal({
           </div>
         ) : (
           <>
-            <div className="space-y-3 overflow-y-auto p-5">
+            <div className="space-y-2.5 overflow-y-auto p-4 sm:space-y-3 sm:p-5">
               <div>
                 <label className={labelCls}>Corte</label>
                 <select
@@ -121,7 +121,7 @@ export function RegistrarPagoModal({
                 </select>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
+              <div className="grid grid-cols-3 gap-2 rounded-lg border border-stone-200 bg-stone-50 p-2.5 sm:p-3">
                 <div>
                   <div className="text-[11px] text-stone-500">Total corte</div>
                   <div className="mt-0.5 text-sm font-semibold text-stone-900">
@@ -181,6 +181,7 @@ export function RegistrarPagoModal({
                   type="button"
                   size="sm"
                   variant="secondary"
+                  className="h-9 sm:h-8"
                   disabled={saldo <= 0}
                   onClick={() => aplicarPorcentaje(50)}
                 >
@@ -190,6 +191,7 @@ export function RegistrarPagoModal({
                   type="button"
                   size="sm"
                   variant="secondary"
+                  className="h-9 sm:h-8"
                   disabled={saldo <= 0}
                   onClick={() => aplicarPorcentaje(100)}
                 >
@@ -269,7 +271,7 @@ export function RegistrarPagoModal({
               ) : null}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-t border-stone-200 bg-white px-4 sm:px-5 py-3">
+            <div className="flex flex-col items-stretch justify-between gap-2 border-t border-stone-200 bg-white px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-5 sm:py-3">
               <div className="text-xs text-stone-500">
                 Pago a registrar:{' '}
                 <strong className="text-stone-900">
@@ -277,10 +279,14 @@ export function RegistrarPagoModal({
                 </strong>
               </div>
               <div className="flex items-center gap-2">
-                <Button className="flex-1 sm:flex-none" variant="secondary" onClick={onClose}>
+                <Button className="h-10 flex-1 sm:h-9 sm:flex-none" variant="secondary" onClick={onClose}>
                   Cancelar
                 </Button>
-                <Button className="flex-1 sm:flex-none" onClick={handleSave} disabled={!corte || monto <= 0 || !fecha}>
+                <Button
+                  className="h-10 flex-1 sm:h-9 sm:flex-none"
+                  onClick={handleSave}
+                  disabled={!corte || monto <= 0 || !fecha}
+                >
                   Guardar pago
                 </Button>
               </div>

@@ -189,22 +189,30 @@ export function PagosPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-stone-900">Pagos a talleres</h1>
-          <p className="mt-0.5 text-sm text-stone-500">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Pagos a talleres</h1>
+          <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
             Agrupá por taller para ver el total, lo pagado y el saldo pendiente. Abrí un taller
             para ver sus cortes y registrar pagos.
           </p>
         </div>
-        <Button onClick={() => abrirPago()} disabled={cortesPagables.length === 0}>
-          + Registrar pago
-        </Button>
+        <button
+          type="button"
+          title="Registrar pago"
+          aria-label="Registrar pago"
+          onClick={() => abrirPago()}
+          disabled={cortesPagables.length === 0}
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-amber-700 px-3 text-lg font-medium text-white transition-colors hover:bg-amber-800 disabled:pointer-events-none disabled:opacity-50 sm:px-4 sm:text-sm"
+        >
+          <span className="sm:hidden">+</span>
+          <span className="hidden sm:inline">+ Registrar pago</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-3 divide-x divide-stone-100 rounded-lg border border-stone-200 bg-white py-2.5 shadow-sm">
-        <div className="px-3 text-center">
+      <div className="grid grid-cols-3 divide-x divide-stone-100 rounded-lg border border-stone-200 bg-white py-2 shadow-sm sm:py-2.5">
+        <div className="px-2 text-center sm:px-3">
           <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
             Total
           </div>
@@ -212,7 +220,7 @@ export function PagosPage() {
             <Money value={total} />
           </div>
         </div>
-        <div className="px-3 text-center">
+        <div className="px-2 text-center sm:px-3">
           <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
             Pagado
           </div>
@@ -220,7 +228,7 @@ export function PagosPage() {
             <Money value={pagado} />
           </div>
         </div>
-        <div className="px-3 text-center">
+        <div className="px-2 text-center sm:px-3">
           <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
             Saldo pendiente
           </div>
@@ -248,7 +256,7 @@ export function PagosPage() {
             type="button"
             onClick={() => setTab(id)}
             aria-pressed={tab === id}
-            className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex h-9 items-center justify-center rounded-md px-1.5 text-xs font-medium transition-colors sm:px-2 ${
               tab === id
                 ? 'bg-stone-900 text-white'
                 : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
@@ -262,7 +270,7 @@ export function PagosPage() {
         ))}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2.5 sm:flex-row sm:items-center sm:p-3">
         <input
           className="h-9 flex-1 rounded-md border border-stone-300 bg-white px-3 text-sm focus:border-amber-600 focus:outline-none"
           placeholder={
@@ -324,7 +332,7 @@ export function PagosPage() {
               {grupos.reduce((acumulado, grupo) => acumulado + grupo.conSaldo, 0)} corte(s) con
               saldo
             </span>
-            <span className="text-[11px] text-stone-400">
+            <span className="hidden text-[11px] text-stone-400 sm:inline">
               Tocá un taller para ver el detalle de sus cortes
             </span>
           </div>
@@ -348,7 +356,7 @@ export function PagosPage() {
                     type="button"
                     onClick={() => toggleTaller(grupo.tallerId)}
                     aria-expanded={abierto}
-                    className="flex w-full flex-col gap-2 p-3 text-left transition-colors hover:bg-stone-50/80 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex w-full flex-col gap-1.5 p-2.5 text-left transition-colors hover:bg-stone-50/80 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3"
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <svg
@@ -409,7 +417,7 @@ export function PagosPage() {
                         ({ corte, total: totalCorte, pagado: pagadoCorte, saldo, estado }) => (
                           <div
                             key={corte.id}
-                            className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                            className="flex flex-col gap-1.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3"
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -483,7 +491,7 @@ export function PagosPage() {
           </span>
         </div>
         {/* Vista Mobile: Tarjetas de Cortes a pagar */}
-        <div className="mt-2 space-y-3 md:hidden">
+        <div className="mt-2 space-y-2 md:hidden md:space-y-3">
           {resumenesFiltrados.length === 0 ? (
             <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
               {resumenes.length === 0
@@ -495,7 +503,7 @@ export function PagosPage() {
               ({ corte, total: totalCorte, pagado: pagadoCorte, saldo, estado }) => (
                 <div
                   key={corte.id}
-                  className="rounded-lg border border-stone-200 bg-white p-3.5 shadow-sm space-y-2.5"
+                  className="space-y-2 rounded-lg border border-stone-200 bg-white p-3 shadow-sm sm:space-y-2.5 sm:p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-stone-100 pb-2">
                     <div>
@@ -530,7 +538,7 @@ export function PagosPage() {
 
                   <Button
                     size="sm"
-                    className="w-full justify-center"
+                    className="h-9 w-full justify-center sm:h-8"
                     variant={estado === 'PAGADO' || estado === 'A_FAVOR' ? 'secondary' : 'primary'}
                     onClick={() => abrirPago(corte.id)}
                   >
@@ -613,7 +621,7 @@ export function PagosPage() {
       {tab === 'pagos' && (
       <div>
         {/* Vista Mobile: Tarjetas de Pagos registrados */}
-        <div className="mt-2 space-y-2.5 md:hidden">
+        <div className="mt-2 space-y-2 md:hidden md:space-y-2.5">
           {pagosFiltrados.length === 0 ? (
             <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
               No hay pagos registrados para los filtros seleccionados.
@@ -622,7 +630,7 @@ export function PagosPage() {
             pagosFiltrados.map((pago) => (
               <div
                 key={pago.id}
-                className="rounded-lg border border-stone-200 bg-white p-3 shadow-sm space-y-1.5"
+                className="space-y-1 rounded-lg border border-stone-200 bg-white p-2.5 shadow-sm sm:space-y-1.5 sm:p-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-stone-900 text-sm">{pago.tallerNombre}</div>
@@ -641,11 +649,11 @@ export function PagosPage() {
                     {pago.concepto}
                   </div>
                 )}
-                <div className="pt-1 flex justify-end">
+                <div className="flex justify-end pt-0.5 sm:pt-1">
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="text-red-700 hover:bg-red-50 text-xs h-7 px-2"
+                    className="h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 sm:h-7 sm:px-2"
                     onClick={() => handleEliminar(pago.id)}
                   >
                     Eliminar

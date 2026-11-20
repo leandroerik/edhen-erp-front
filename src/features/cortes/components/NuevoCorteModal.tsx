@@ -43,10 +43,11 @@ export function NuevoCorteModal({ open, codigoSugerido, onClose, onSave }: Props
   }
 
   const handleSave = () => {
+    const tObj = talleres.find((t) => t.id === tallerId)
+    if (!tObj) return
     const cant = Math.max(1, Number(cantidadPrendas) || 1)
     const precio = Math.max(0, Number(precioPorPrenda) || 0)
-    const tObj = talleres.find((t) => t.id === tallerId)
-    const tallerNombre = tObj ? tObj.nombre : 'Sin asignar'
+    const tallerNombre = tObj.nombre
     const costoManoObra = cant * precio
 
     const nuevoCorte: Corte = {
@@ -158,13 +159,18 @@ export function NuevoCorteModal({ open, codigoSugerido, onClose, onSave }: Props
                 value={tallerId}
                 onChange={(e) => handleTallerChange(e.target.value)}
               >
-                <option value="">-- Sin asignar --</option>
+                <option value="">-- Seleccionar taller --</option>
                 {talleres.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.nombre} ({t.especialidad || 'General'})
                   </option>
                 ))}
               </select>
+              {!tallerId && (
+                <p className="mt-1 text-[11px] text-amber-700">
+                  Elegí un taller para guardar el corte.
+                </p>
+              )}
             </div>
             <div>
               <label className={labelCls}>Precio / prenda mano de obra ($)</label>
@@ -206,7 +212,7 @@ export function NuevoCorteModal({ open, codigoSugerido, onClose, onSave }: Props
             <Button variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
-            <Button onClick={handleSave}>
+            <Button onClick={handleSave} disabled={!tallerId}>
               Guardar corte
             </Button>
           </div>

@@ -895,13 +895,17 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
   }
 
   const addArticulo = (articulo: Articulo) => {
-    const corteId = siguienteIdCorte(cortes)
-    const articuloConCorte = { ...articulo, corteId }
+    const conTaller = !!articulo.tallerId && articulo.tallerId !== 'sin-taller'
+    const corteId = conTaller ? siguienteIdCorte(cortes) : undefined
+    const articuloConCorte = { ...articulo, ...(corteId ? { corteId } : {}) }
 
     setArticulos((prev) => [articuloConCorte, ...prev])
     postGasAction('guardarArticulo', articuloConCorte)
 
-    // Generar automáticamente el nuevo corte asignado al taller en estado PREPARADO
+    // Solo se carga en Cortes si el artículo ya tiene un taller asignado.
+    // Si se asigna después, asegurarCortesArticulos lo crea desde el efecto.
+    if (!conTaller || !corteId) return
+
     setCortes((prev) => {
       const seq = nextCorteSeq(prev)
       const ancho = anchoCodigo('C', prev.map((c) => c.codigo))

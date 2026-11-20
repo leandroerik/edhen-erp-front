@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button } from '../../../shared/components/Button'
+import { TelaTag } from '../../../shared/components/TelaTag'
 import { formatDate } from '../../../utils/format'
 import { siguienteCodigo, siguienteId } from '../../../utils/codigos'
 import { ordenarPorFechaYCodigoDesc } from '../../../utils/orden'
@@ -33,6 +33,7 @@ export function CargaCapasPage() {
   const [open, setOpen] = useState(false)
   const [viewing, setViewing] = useState<Encimada | null>(null)
   const [editing, setEditing] = useState<Encimada | null>(null)
+  const [telasSeleccionadas, setTelasSeleccionadas] = useState<string[]>([])
   const nextCodigo = siguienteCodigo(
     'ENC',
     encimadas.map((e) => e.codigo),
@@ -47,6 +48,36 @@ export function CargaCapasPage() {
     () => ordenarPorFechaYCodigoDesc(encimadas, (e) => e.fecha, (e) => e.codigo),
     [encimadas],
   )
+
+  const clavesTelas = useMemo(
+    () =>
+      new Set(telasSeleccionadas.map((n) => n.trim().toLowerCase()).filter(Boolean)),
+    [telasSeleccionadas],
+  )
+
+  const esTelaActiva = (nombre: string) => clavesTelas.has(nombre.trim().toLowerCase())
+
+  // Multi-selección: se muestran las encimadas que usan ALGUNA de las telas elegidas.
+  const toggleTela = (nombre: string) => {
+    const key = nombre.trim().toLowerCase()
+    if (!key) return
+    setTelasSeleccionadas((prev) =>
+      prev.some((n) => n.trim().toLowerCase() === key)
+        ? prev.filter((n) => n.trim().toLowerCase() !== key)
+        : [...prev, nombre.trim()],
+    )
+  }
+
+  const limpiarFiltros = () => setTelasSeleccionadas([])
+
+  const encimadasFiltradas = useMemo(() => {
+    if (clavesTelas.size === 0) return encimadasOrdenadas
+    return encimadasOrdenadas.filter((encimada) =>
+      telasDeEncimada(encimada).some((tela) =>
+        clavesTelas.has(tela.telaNombre.trim().toLowerCase()),
+      ),
+    )
+  }, [encimadasOrdenadas, clavesTelas])
 
   useEffect(() => {
     if (!encimadaParam) return
@@ -81,38 +112,73 @@ export function CargaCapasPage() {
     if (editing?.id === encimada.id) setEditing(null)
   }
 
+  const abrirNueva = () => {
+    setEditing(null)
+    setOpen(true)
+  }
+
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-stone-900">Carga de capas</h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-stone-500">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Carga de capas</h1>
+          <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
             Cargá capas por color y definí la cantidad de prendas por tizada.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setEditing(null)
-            setOpen(true)
-          }}
+        <button
+          type="button"
+          title="Nueva encimada"
+          aria-label="Nueva encimada"
+          onClick={abrirNueva}
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-amber-700 px-3 text-lg font-medium text-white transition-colors hover:bg-amber-800 sm:px-4 sm:text-sm"
         >
-          + Nueva encimada
-        </Button>
+          <span className="sm:hidden">+</span>
+          <span className="hidden sm:inline">+ Nueva encimada</span>
+        </button>
       </div>
+
+      {/* Aparece recién al tocar una tela: muestra solo las seleccionadas para quitarlas fácil */}
+      {telasSeleccionadas.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+            Telas
+          </span>
+          {telasSeleccionadas.map((nombre) => (
+            <button
+              key={nombre.trim().toLowerCase()}
+              type="button"
+              title={`Quitar ${nombre} del filtro`}
+              onClick={() => toggleTela(nombre)}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+            >
+              {nombre}
+              <span className="text-[10px]">✕</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={limpiarFiltros}
+            className="ml-auto text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
+          >
+            Limpiar ✕
+          </button>
+        </div>
+      )}
 
       {/* Vista Mobile: Tarjetas compactas */}
       <div className="mt-4 space-y-3 sm:hidden">
-        {encimadasOrdenadas.length === 0 ? (
+        {encimadasFiltradas.length === 0 ? (
           <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
-            No hay encimadas cargadas.
+            {encimadasOrdenadas.length === 0
+              ? 'No hay encimadas cargadas.'
+              : 'Ninguna encimada usa las telas seleccionadas.'}
           </div>
         ) : (
-          encimadasOrdenadas.map((encimada) => {
+          encimadasFiltradas.map((encimada) => {
             const t = totales(encimada)
             const items = encimada.items.filter((i) => i.modeloNombre.trim())
-            const telasTexto = telasDeEncimada(encimada)
-              .map((tela) => tela.telaNombre)
-              .join(' · ')
+            const telas = telasDeEncimada(encimada)
 
             return (
               <div
@@ -126,14 +192,6 @@ export function CargaCapasPage() {
                     <span className="shrink-0 text-xs text-stone-500">
                       {formatDate(encimada.fecha)}
                     </span>
-                    {telasTexto && (
-                      <span
-                        title={telasTexto}
-                        className="min-w-0 truncate text-[11px] text-stone-500"
-                      >
-                        · {telasTexto}
-                      </span>
-                    )}
                   </div>
                   <button
                     type="button"
@@ -146,6 +204,20 @@ export function CargaCapasPage() {
                     Eliminar
                   </button>
                 </div>
+
+                {telas.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {telas.map((tela) => (
+                      <TelaTag
+                        key={tela.key}
+                        telaNombre={tela.telaNombre}
+                        compact
+                        active={esTelaActiva(tela.telaNombre)}
+                        onClick={() => toggleTela(tela.telaNombre)}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 <div className="mt-2 space-y-1 text-xs text-stone-600">
                   {items.length === 0 ? (
@@ -194,19 +266,19 @@ export function CargaCapasPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
-            {encimadasOrdenadas.length === 0 ? (
+            {encimadasFiltradas.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-sm text-stone-400">
-                  No hay encimadas cargadas.
+                  {encimadasOrdenadas.length === 0
+                    ? 'No hay encimadas cargadas.'
+                    : 'Ninguna encimada usa las telas seleccionadas.'}
                 </td>
               </tr>
             ) : (
-              encimadasOrdenadas.map((encimada) => {
+              encimadasFiltradas.map((encimada) => {
                 const t = totales(encimada)
                 const items = encimada.items.filter((i) => i.modeloNombre.trim())
-                const telasTexto = telasDeEncimada(encimada)
-                  .map((tela) => tela.telaNombre)
-                  .join(' · ')
+                const telas = telasDeEncimada(encimada)
                 return (
                   <tr
                     key={encimada.id}
@@ -218,13 +290,17 @@ export function CargaCapasPage() {
                       <div className="text-xs text-stone-500">{formatDate(encimada.fecha)}</div>
                     </td>
                     <td className="px-4 py-2.5">
-                      {telasTexto ? (
-                        <span
-                          title={telasTexto}
-                          className="block max-w-[12rem] truncate text-xs font-medium text-stone-700"
-                        >
-                          {telasTexto}
-                        </span>
+                      {telas.length > 0 ? (
+                        <div className="flex max-w-[16rem] flex-wrap gap-1">
+                          {telas.map((tela) => (
+                            <TelaTag
+                              key={tela.key}
+                              telaNombre={tela.telaNombre}
+                              active={esTelaActiva(tela.telaNombre)}
+                              onClick={() => toggleTela(tela.telaNombre)}
+                            />
+                          ))}
+                        </div>
                       ) : (
                         <span className="text-xs text-stone-400">Sin telas</span>
                       )}

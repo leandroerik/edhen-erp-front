@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button } from '../../../shared/components/Button'
 import { Money } from '../../../shared/components/Money'
 import { fechaISO, formatDate, hoyISO } from '../../../utils/format'
 import { siguienteCodigo } from '../../../utils/codigos'
@@ -116,16 +115,23 @@ export function CortesPage() {
   return (
     <div className="space-y-4">
       {/* Cabecera */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Cortes</h1>
-          <p className="mt-0.5 text-xs text-stone-500 sm:text-sm">
+          <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
             Asigná talleres y seguí el estado de cada corte. Los pagos se registran aparte.
           </p>
         </div>
-        <Button className="w-full sm:w-auto" onClick={() => setOpenModal(true)}>
-          + Nuevo corte
-        </Button>
+        <button
+          type="button"
+          title="Nuevo corte"
+          aria-label="Nuevo corte"
+          onClick={() => setOpenModal(true)}
+          className="inline-flex h-9 shrink-0 items-center justify-center rounded-md bg-amber-700 px-3 text-lg font-medium text-white transition-colors hover:bg-amber-800 sm:px-4 sm:text-sm"
+        >
+          <span className="sm:hidden">+</span>
+          <span className="hidden sm:inline">+ Nuevo corte</span>
+        </button>
       </div>
 
       {/* Resumen compacto */}
@@ -212,7 +218,7 @@ export function CortesPage() {
       </div>
 
       {/* Vista Mobile: Tarjetas */}
-      <div className="space-y-3 md:hidden">
+      <div className="space-y-2.5 md:hidden">
         {cortesFiltrados.length === 0 ? (
           <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500 shadow-sm">
             {busqueda
@@ -237,7 +243,7 @@ export function CortesPage() {
                 className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm"
               >
                 {/* Código, prenda y estado */}
-                <div className="flex items-start justify-between gap-2 px-3.5 pt-3.5">
+                <div className="flex items-start justify-between gap-2 px-3 pt-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
                       <span className="font-mono font-semibold text-amber-900">
@@ -265,7 +271,7 @@ export function CortesPage() {
                     onChange={(e) =>
                       changeEstadoCorte(c.id, e.target.value as EstadoCorte)
                     }
-                    className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none ${
+                    className={`shrink-0 cursor-pointer rounded-full border h-9 px-2.5 text-xs font-semibold transition-colors focus:outline-none ${
                       ESTADO_STYLES[c.estado] || 'bg-stone-100 text-stone-800'
                     }`}
                   >
@@ -278,7 +284,7 @@ export function CortesPage() {
                 </div>
 
                 {/* Taller asignado */}
-                <div className="mt-2.5 px-3.5">
+                <div className="mt-2 px-3">
                   <select
                     aria-label={`Taller del corte ${c.codigo}`}
                     value={c.tallerId || ''}
@@ -291,7 +297,7 @@ export function CortesPage() {
                         tObj ? tObj.nombre : 'Sin asignar',
                       )
                     }}
-                    className={`h-8 w-full rounded-md border px-2 text-xs font-medium transition-colors focus:border-amber-600 focus:outline-none ${
+                    className={`h-9 w-full rounded-md border px-2 text-xs font-medium transition-colors focus:border-amber-600 focus:outline-none ${
                       sinTaller
                         ? 'border-amber-300 bg-amber-50 font-semibold text-amber-900'
                         : 'border-stone-300 bg-white text-stone-900'
@@ -308,7 +314,7 @@ export function CortesPage() {
                 </div>
 
                 {/* Prendas, $/prenda y total */}
-                <div className="mx-3.5 mt-2.5 grid grid-cols-3 gap-2 rounded-lg bg-stone-50 px-2.5 py-2 text-xs">
+                <div className="mx-3 mt-2 grid grid-cols-3 gap-1.5 rounded-lg bg-stone-50 px-2 py-1.5 text-xs">
                   <div>
                     <div className="text-[10px] text-stone-500">Prendas</div>
                     <div className="font-semibold text-stone-900">{cantidad}</div>
@@ -334,7 +340,7 @@ export function CortesPage() {
                             p,
                           )
                         }}
-                        className="h-6 w-full min-w-0 rounded border border-stone-300 bg-white px-1 text-right text-xs font-medium text-stone-900 focus:border-amber-600 focus:outline-none"
+                        className="h-9 w-full min-w-0 rounded border border-stone-300 bg-white px-1.5 text-right text-sm font-semibold text-stone-900 focus:border-amber-600 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -347,7 +353,7 @@ export function CortesPage() {
                 </div>
 
                 {/* Pago y saldo */}
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-stone-100 px-3.5 py-2.5">
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-stone-100 px-3 py-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
@@ -378,7 +384,7 @@ export function CortesPage() {
                     <button
                       type="button"
                       onClick={() => navigate(`/pagos?corte=${encodeURIComponent(c.id)}`)}
-                      className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 active:bg-emerald-200"
+                      className="inline-flex h-9 shrink-0 items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 active:bg-emerald-200"
                     >
                       {resumenPago.saldo > 0 ? 'Pagar' : 'Ver pagos'}
                     </button>
@@ -512,7 +518,7 @@ export function CortesPage() {
                         onChange={(e) =>
                           changeEstadoCorte(c.id, e.target.value as EstadoCorte)
                         }
-                        className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none ${
+                        className={`cursor-pointer rounded-full border h-9 px-2.5 text-xs font-semibold transition-colors focus:outline-none ${
                           ESTADO_STYLES[c.estado] || 'bg-stone-100 text-stone-800'
                         }`}
                       >

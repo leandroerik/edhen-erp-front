@@ -47,7 +47,7 @@ export function TallerDetalleModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
-      <div className="flex max-h-[95vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:max-h-[92vh] sm:max-w-lg sm:rounded-xl">
+      <div className="flex max-h-[95dvh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:max-h-[92vh] sm:max-w-lg sm:rounded-xl">
         {/* Cabecera */}
         <div className="flex items-start justify-between gap-2 border-b border-stone-200 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -80,16 +80,16 @@ export function TallerDetalleModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-700"
           >
             ✕
           </button>
         </div>
 
         {/* Cuerpo */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:space-y-4 sm:p-6">
           {/* Contacto rápido */}
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+          <div className="flex flex-col gap-2.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-3.5">
             <div className="min-w-0">
               <div className="text-sm font-medium text-stone-800">
                 {taller.telefono || 'Sin teléfono'}
@@ -99,16 +99,18 @@ export function TallerDetalleModal({
               )}
             </div>
             {telefonoDigitos && (
-              <div className="flex shrink-0 gap-1.5">
+              <div className="flex w-full gap-2 sm:w-auto sm:shrink-0 sm:gap-1.5">
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="h-9 flex-1 sm:h-8 sm:flex-none"
                   onClick={() => (window.location.href = `tel:${taller.telefono}`)}
                 >
                   Llamar
                 </Button>
                 <Button
                   size="sm"
+                  className="h-9 flex-1 sm:h-8 sm:flex-none"
                   onClick={() =>
                     window.open(
                       linkWhatsApp(
@@ -127,7 +129,7 @@ export function TallerDetalleModal({
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-lg border border-stone-200 bg-white p-2.5 text-center shadow-sm">
               <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
                 Activos
@@ -141,7 +143,7 @@ export function TallerDetalleModal({
               </div>
               <div className="mt-0.5 text-base font-bold text-stone-900">{stats.prendas}</div>
             </div>
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 text-center shadow-sm">
+            <div className="col-span-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 text-center shadow-sm sm:col-span-1">
               <div className="text-[10px] font-medium uppercase tracking-wide text-emerald-700">
                 Saldo
               </div>
@@ -192,7 +194,7 @@ export function TallerDetalleModal({
 
           {(precios.length > 0 || taller.nota) && (
             <details className="group rounded-lg border border-stone-200 bg-white shadow-sm">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-3 text-xs font-semibold uppercase tracking-wide text-stone-500 sm:py-2.5">
                 Precios y nota
                 <span className="text-stone-400 transition-transform group-open:rotate-180">
                   ⌄
@@ -230,14 +232,14 @@ export function TallerDetalleModal({
         </div>
 
         {/* Pie */}
-        <div className="flex gap-2 border-t border-stone-200 bg-white px-4 py-3 sm:justify-end sm:px-6">
-          <Button variant="danger" className="flex-1 sm:flex-none" onClick={onDelete}>
+        <div className="grid grid-cols-2 gap-2 border-t border-stone-200 bg-white px-4 py-3 sm:flex sm:justify-end sm:px-6">
+          <Button variant="danger" className="h-10 sm:h-9 sm:flex-none" onClick={onDelete}>
             Eliminar
           </Button>
-          <Button variant="secondary" className="flex-1 sm:flex-none" onClick={onClose}>
+          <Button variant="secondary" className="h-10 sm:h-9 sm:flex-none" onClick={onClose}>
             Cerrar
           </Button>
-          <Button className="flex-1 sm:flex-none" onClick={onEdit}>
+          <Button className="col-span-2 h-10 sm:h-9 sm:flex-none" onClick={onEdit}>
             Editar
           </Button>
         </div>

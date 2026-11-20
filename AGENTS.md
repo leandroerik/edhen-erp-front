@@ -44,7 +44,8 @@ npm run lint           # always fails today, see below
   `?action=bootstrap` and **overwrites** local state — it never pushes. Manual sync also accepts
   empty arrays, so syncing can clear an entity that is empty in Sheets.
 - `src/api/client.ts` (axios) is unused dead code. All HTTP is `fetch` in `gasClient.ts`; do not
-  add calls to `client.ts`.
+  add calls to `client.ts`. Writes POST JSON with `Content-Type: text/plain;charset=utf-8` on
+  purpose to skip the CORS preflight — keep that convention for new GAS calls.
 - GAS URL resolution: localStorage `edhen_erp_gas_url` → `VITE_API_URL` → hardcoded
   `DEFAULT_GAS_URL` in `gasClient.ts`. Ajustes can override it per browser.
 - Ajustes backup/restore, "limpiar todo", and "restablecer demo" only change local state +
@@ -68,8 +69,9 @@ npm run lint           # always fails today, see below
   `guardarTaller`, `guardarProveedor`, `actualizarEstadoCorte`, `eliminarArticulo`,
   `eliminarEncimada`, `eliminarTaller`, `guardarVarios`, `migrarTodo`). npm never builds or tests
   it: paste into the Apps Script editor and redeploy the Web App after changes.
-- `google-apps-script/README.md` documents first-time setup. The Web App must run as the owner
-  with access "Cualquiera" or browser fetches fail.
+- `google-apps-script/README.md` documents first-time setup, but its tab list (line 44) is stale:
+  `Codigo.gs` creates no `Telas`/`Colores` tabs. The Web App must run as the owner with access
+  "Cualquiera" or browser fetches fail.
 - Nested objects are persisted as `<field>_json` columns and parsed back on read; IDs are
   stringified so strict `===` comparisons work. `upsertFila` appends missing columns, but keep
   `inicializarHojas()` and the seed script in sync so fresh sheets have the expected schema.
