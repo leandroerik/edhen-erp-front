@@ -20,8 +20,17 @@ const tdRight = `${td} text-right tabular-nums`
 
 const FILAS_POR_PAGINA = 8
 const DOLAR_STORAGE_KEY = 'edhen_erp_cotizacion_dolar'
-const KPI_STORAGE_KEY = 'edhen_erp_resumen_kpis_ocultos_v2'
-const KPI_IDS = ['invertido', 'stock', 'cortes', 'saldo', 'dolar'] as const
+const KPI_STORAGE_KEY = 'edhen_erp_resumen_kpis_ocultos_v3'
+const KPI_IDS = [
+  'venta',
+  'costos',
+  'ganancia',
+  'invertido',
+  'cortes',
+  'stock',
+  'saldo',
+  'dolar',
+] as const
 type KpiId = (typeof KPI_IDS)[number]
 
 function esPantallaMobile() {
@@ -319,6 +328,20 @@ export function ResumenPage() {
     [productosResumen],
   )
 
+  // Totales globales de producción: venta, costo y ganancia.
+  const totalesGlobales = useMemo(
+    () =>
+      productosResumen.reduce(
+        (acc, p) => ({
+          venta: acc.venta + p.precioVenta * p.cantidad,
+          costo: acc.costo + p.costoTotal,
+          ganancia: acc.ganancia + p.gananciaTotal,
+        }),
+        { venta: 0, costo: 0, ganancia: 0 },
+      ),
+    [productosResumen],
+  )
+
   // Tags de tela (tipo de tela, sin color) para filtrar y sumar la selección.
   const [telasSeleccionadas, setTelasSeleccionadas] = useState<string[]>([])
 
@@ -532,41 +555,113 @@ export function ResumenPage() {
             Métricas clave de taller, rendimiento por tela y valorización de inventario.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setKpisOcultos(algunKpiOculto ? [] : [...KPI_IDS])}
-          aria-expanded={!algunKpiOculto}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition-colors hover:bg-stone-50"
-        >
-          <span aria-hidden="true">{algunKpiOculto ? '↺' : '▾'}</span>
-          {algunKpiOculto ? 'Mostrar tarjetas' : 'Ocultar tarjetas'}
-          {algunKpiOculto && (
-            <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
-              {kpisOcultos.length}
-            </span>
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              kpiVisible('dolar')
+                ? ocultarKpi('dolar')
+                : setKpisOcultos((prev) => prev.filter((id) => id !== 'dolar'))
+            }
+            aria-pressed={kpiVisible('dolar')}
+            title={kpiVisible('dolar') ? 'Ocultar cotización USD' : 'Mostrar cotización USD'}
+            className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition-colors hover:bg-stone-50"
+          >
+            <span aria-hidden="true">$</span>
+            {kpiVisible('dolar') ? 'Ocultar USD' : 'Mostrar USD'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setKpisOcultos(algunKpiOculto ? [] : [...KPI_IDS])}
+            aria-expanded={!algunKpiOculto}
+            className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm transition-colors hover:bg-stone-50"
+          >
+            <span aria-hidden="true">{algunKpiOculto ? '↺' : '▾'}</span>
+            {algunKpiOculto ? 'Mostrar tarjetas' : 'Ocultar tarjetas'}
+            {algunKpiOculto && (
+              <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
+                {kpisOcultos.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Tarjetas KPI */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {/* Total Invertido */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {/* Venta */}
+        <div
+          className={`relative rounded-xl border border-t-2 border-stone-200 border-t-blue-600/70 bg-white p-3 shadow-sm sm:p-3.5 ${
+            kpiVisible('venta') ? '' : 'hidden'
+          }`}
+        >
+          <OcultarKpiButton label="Venta" onClick={() => ocultarKpi('venta')} />
+          <div className="pr-6 text-xs font-medium text-stone-500">Venta</div>
+          <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
+            <Money value={totalesGlobales.venta} />
+          </div>
+          {kpiVisible('dolar') && (
+            <div className="mt-0.5 text-xs text-stone-500">
+              USD ≈ ${(totalesGlobales.venta / (cotizacionDolar || 1)).toFixed(0)}
+            </div>
+          )}
+        </div>
+
+        {/* Costos */}
+        <div
+          className={`relative rounded-xl border border-t-2 border-stone-200 border-t-amber-600/70 bg-white p-3 shadow-sm sm:p-3.5 ${
+            kpiVisible('costos') ? '' : 'hidden'
+          }`}
+        >
+          <OcultarKpiButton label="Costos" onClick={() => ocultarKpi('costos')} />
+          <div className="pr-6 text-xs font-medium text-stone-500">Costos</div>
+          <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
+            <Money value={totalesGlobales.costo} />
+          </div>
+          {kpiVisible('dolar') && (
+            <div className="mt-0.5 text-xs text-stone-500">
+              USD ≈ ${(totalesGlobales.costo / (cotizacionDolar || 1)).toFixed(0)}
+            </div>
+          )}
+        </div>
+
+        {/* Ganancia */}
+        <div
+          className={`relative rounded-xl border border-t-2 border-stone-200 border-t-emerald-600/70 bg-white p-3 shadow-sm sm:p-3.5 ${
+            kpiVisible('ganancia') ? '' : 'hidden'
+          }`}
+        >
+          <OcultarKpiButton label="Ganancia" onClick={() => ocultarKpi('ganancia')} />
+          <div className="pr-6 text-xs font-medium text-stone-500">Ganancia</div>
+          <div className="mt-1 text-base font-semibold tabular-nums text-emerald-800 sm:text-lg">
+            <Money value={totalesGlobales.ganancia} />
+          </div>
+          {kpiVisible('dolar') && (
+            <div className="mt-0.5 text-xs font-medium text-emerald-700">
+              USD ≈ ${(totalesGlobales.ganancia / (cotizacionDolar || 1)).toFixed(0)}
+            </div>
+          )}
+        </div>
+
+        {/* Inversión en tela */}
         <div
           className={`relative rounded-xl border border-t-2 border-stone-200 border-t-amber-600/70 bg-white p-3 shadow-sm sm:p-3.5 ${
             kpiVisible('invertido') ? '' : 'hidden'
           }`}
         >
           <OcultarKpiButton
-            label="Total invertido"
+            label="Inversión en tela"
             onClick={() => ocultarKpi('invertido')}
           />
-          <div className="pr-6 text-xs font-medium text-stone-500">Total invertido</div>
+          <div className="pr-6 text-xs font-medium text-stone-500">Inversión en tela</div>
           <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
             <Money value={totalInvertidoCompras} />
           </div>
-          <div className="mt-0.5 text-xs text-stone-500">
-            USD ≈ ${(totalInvertidoCompras / (cotizacionDolar || 1)).toFixed(0)}
-          </div>
+          {kpiVisible('dolar') && (
+            <div className="mt-0.5 text-xs text-stone-500">
+              USD ≈ ${(totalInvertidoCompras / (cotizacionDolar || 1)).toFixed(0)}
+            </div>
+          )}
         </div>
 
         {/* Stock valorizado */}
@@ -583,9 +678,11 @@ export function ResumenPage() {
           <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
             <Money value={stockValorizadoTotal} />
           </div>
-          <div className="mt-0.5 text-xs font-medium text-emerald-700">
-            USD ≈ ${(stockValorizadoTotal / (cotizacionDolar || 1)).toFixed(0)}
-          </div>
+          {kpiVisible('dolar') && (
+            <div className="mt-0.5 text-xs font-medium text-emerald-700">
+              USD ≈ ${(stockValorizadoTotal / (cotizacionDolar || 1)).toFixed(0)}
+            </div>
+          )}
         </div>
 
         {/* Cortes en taller */}

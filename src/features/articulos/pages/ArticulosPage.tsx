@@ -68,35 +68,6 @@ export function ArticulosPage() {
     articulos.map((a) => a.id),
   )
 
-  // KPIs globales
-  const kpis = useMemo(() => {
-    const totalArticulos = articulos.length
-    const totalPrendas = articulos.reduce((a, b) => a + (Number(b.cantidadPrendas) || 0), 0)
-    const inversionProduccion = articulos.reduce(
-      (a, b) => a + (Number(b.costoTotalProduccion) || 0),
-      0,
-    )
-    const ventaProyectada = articulos.reduce(
-      (a, b) => a + (Number(b.precioVenta || 0) * (Number(b.cantidadPrendas) || 0)),
-      0,
-    )
-    const gananciaTotal = articulos.reduce(
-      (a, b) => a + (Number(b.gananciaTotal) || 0),
-      0,
-    )
-    const margenPromedio =
-      inversionProduccion > 0 ? (gananciaTotal / inversionProduccion) * 100 : 0
-
-    return {
-      totalArticulos,
-      totalPrendas,
-      inversionProduccion,
-      ventaProyectada,
-      gananciaTotal,
-      margenPromedio,
-    }
-  }, [articulos])
-
   const clavesTelas = useMemo(
     () =>
       new Set(
@@ -174,6 +145,51 @@ export function ArticulosPage() {
     busqueda.trim() || telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0,
   )
 
+  // Al filtrar por tags mostramos automáticamente el análisis de venta/gasto/ganancia.
+  useEffect(() => {
+    if (telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0) {
+      setMostrarKpis(true)
+    }
+  }, [telasSeleccionadas, talleresSeleccionados])
+
+  // KPIs del conjunto visible: respetan búsqueda y filtros de telas/talleres.
+  const kpis = useMemo(() => {
+    const totalArticulos = articulosFiltrados.length
+    const totalPrendas = articulosFiltrados.reduce(
+      (a, b) => a + (Number(b.cantidadPrendas) || 0),
+      0,
+    )
+    const gastoProduccion = articulosFiltrados.reduce(
+      (a, b) =>
+        a +
+        (Number(b.costoTotalProduccion) ||
+          (Number(b.costoUnitario) || 0) * (Number(b.cantidadPrendas) || 0)),
+      0,
+    )
+    const ventaProyectada = articulosFiltrados.reduce(
+      (a, b) => a + (Number(b.precioVenta) || 0) * (Number(b.cantidadPrendas) || 0),
+      0,
+    )
+    const gananciaTotal = articulosFiltrados.reduce(
+      (a, b) =>
+        a +
+        (Number(b.gananciaTotal) ||
+          (Number(b.gananciaUnitaria) || 0) * (Number(b.cantidadPrendas) || 0)),
+      0,
+    )
+    const margenPromedio =
+      gastoProduccion > 0 ? (gananciaTotal / gastoProduccion) * 100 : 0
+
+    return {
+      totalArticulos,
+      totalPrendas,
+      gastoProduccion,
+      ventaProyectada,
+      gananciaTotal,
+      margenPromedio,
+    }
+  }, [articulosFiltrados])
+
   const handleSearchChange = (value: string) => {
     setBusqueda(value)
     setPage(1)
@@ -198,6 +214,117 @@ export function ArticulosPage() {
     deleteArticulo(articulo.id)
     if (viewing?.id === articulo.id) cerrarDetalle()
     if (editing?.id === articulo.id) setEditing(null)
+  }
+
+  const renderArticuloCard = (a: Articulo) => {
+    const nombre = a.nombre || a.descripcion || 'Artículo'
+    const margen = Number(a.margenReal || 0)
+    const cantidad = Number(a.cantidadPrendas) || 0
+    const ventaTotal = (Number(a.precioVenta) || 0) * cantidad
+    const gastoTotal =
+      Number(a.costoTotalProduccion) || (Number(a.costoUnitario) || 0) * cantidad
+    const gananciaTotal =
+      Number(a.gananciaTotal) ||
+      (Number(a.gananciaUnitaria) || 0) * cantidad ||
+      ventaTotal - gastoTotal
+    const telasResumen = telasUnicas(a.telas || [])
+    const infoTaller = tallerDeArticulo(a)
+
+    return (
+      <div
+        key={a.id}
+        onClick={() => setViewing(a)}
+        className="cursor-pointer overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm transition-colors hover:border-amber-200 hover:shadow active:bg-stone-50"
+      >
+        <div className="px-3.5 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
+              {a.codigoArticulo}
+            </span>
+            <span
+              title="Rendimiento (margen sobre costo)"
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                margen >= 100
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : margen >= 50
+                    ? 'bg-stone-100 text-stone-700'
+                    : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {margen.toFixed(1)}%
+            </span>
+          </div>
+
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <div className="truncate text-sm font-semibold text-stone-900">
+              {nombre}
+            </div>
+            {telasResumen.length > 0 && (
+              <div className="flex shrink-0 items-center gap-1">
+                {telasResumen.map((t) => (
+                  <TelaTag
+                    key={t.key}
+                    telaNombre={t.telaNombre}
+                    compact
+                    active={esTelaActiva(t.telaNombre)}
+                    onClick={() => toggleTela(t.telaNombre)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <TallerTag
+            tallerId={a.tallerId}
+            tallerNombre={a.tallerNombre}
+            className="mt-1"
+            active={!!infoTaller && esTallerActivo(infoTaller.id)}
+            onClick={infoTaller ? () => toggleTaller(infoTaller) : undefined}
+          />
+        </div>
+
+        <div className="mt-2.5 flex items-end justify-between gap-3 border-y border-stone-100 bg-stone-50/70 px-3.5 py-2.5">
+          <div>
+            <div className="text-[10px] text-stone-500">Precio venta</div>
+            <div className="text-xl font-bold leading-tight text-stone-900">
+              <Money value={a.precioVenta} />
+            </div>
+            <div className="text-[10px] text-stone-400">por prenda</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] text-stone-500">Cantidad</div>
+            <div className="text-xl font-bold leading-tight text-stone-900">
+              {cantidad}
+            </div>
+            <div className="text-[10px] text-stone-400">
+              {cantidad === 1 ? 'prenda' : 'prendas'}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-stone-100 py-2 text-center">
+          <div className="px-1.5">
+            <div className="text-[10px] text-stone-500">Venta total</div>
+            <div className="mt-0.5 text-xs font-semibold text-stone-900">
+              <Money value={ventaTotal} />
+            </div>
+          </div>
+          <div className="px-1.5">
+            <div className="text-[10px] text-stone-500">Gasto total</div>
+            <div className="mt-0.5 text-xs font-semibold text-stone-900">
+              <Money value={gastoTotal} />
+            </div>
+          </div>
+          <div className="px-1.5">
+            <div className="text-[10px] text-stone-500">Ganancia total</div>
+            <div className="mt-0.5 text-xs font-semibold text-emerald-800">
+              {gananciaTotal >= 0 ? '+' : ''}
+              <Money value={gananciaTotal} />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -232,9 +359,9 @@ export function ArticulosPage() {
 
       {/* Aparece recién al tocar un tag: muestra solo los seleccionados para quitarlos fácil */}
       {(telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0) && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
           {telasSeleccionadas.length > 0 && (
-            <>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
                 Telas
               </span>
@@ -244,16 +371,16 @@ export function ArticulosPage() {
                   type="button"
                   title={`Quitar ${nombre} del filtro`}
                   onClick={() => toggleTela(nombre)}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
                 >
-                  {nombre}
-                  <span className="text-[10px]">✕</span>
+                  <span className="min-w-0">{nombre}</span>
+                  <span className="shrink-0 text-[10px]">✕</span>
                 </button>
               ))}
-            </>
+            </div>
           )}
           {talleresSeleccionados.length > 0 && (
-            <>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
                 Talleres
               </span>
@@ -263,25 +390,25 @@ export function ArticulosPage() {
                   type="button"
                   title={`Quitar ${t.nombre} del filtro`}
                   onClick={() => toggleTaller(t)}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
                 >
-                  {t.nombre}
-                  <span className="text-[10px]">✕</span>
+                  <span className="min-w-0 truncate">{t.nombre}</span>
+                  <span className="shrink-0 text-[10px]">✕</span>
                 </button>
               ))}
-            </>
+            </div>
           )}
           <button
             type="button"
             onClick={limpiarFiltros}
-            className="ml-auto text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
+            className="ml-auto shrink-0 whitespace-nowrap text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
           >
             Limpiar ✕
           </button>
         </div>
       )}
 
-      {/* Tarjetas KPI de resumen ejecutivo (opcionales) */}
+      {/* Toggle de métricas */}
       <div className="flex justify-end">
         <button
           type="button"
@@ -294,6 +421,21 @@ export function ArticulosPage() {
       </div>
 
       {mostrarKpis && (
+      <>
+        {hayFiltros && (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs leading-relaxed text-amber-900">
+            <span>
+              Análisis de{' '}
+              <strong className="font-semibold">{kpis.totalArticulos}</strong>{' '}
+              {kpis.totalArticulos === 1 ? 'artículo filtrado' : 'artículos filtrados'}
+            </span>
+            <span className="text-amber-400">·</span>
+            <span>
+              <strong className="font-semibold">{kpis.totalPrendas}</strong>{' '}
+              {kpis.totalPrendas === 1 ? 'prenda' : 'prendas'}
+            </span>
+          </div>
+        )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="min-w-0 rounded-xl border border-stone-200 bg-white p-3 shadow-sm sm:p-3.5">
           <div className="text-[11px] font-medium leading-tight text-stone-500 sm:text-xs">
@@ -311,11 +453,11 @@ export function ArticulosPage() {
 
         <div className="min-w-0 rounded-xl border border-stone-200 bg-white p-3 shadow-sm sm:p-3.5">
           <div className="text-[11px] font-medium leading-tight text-stone-500 sm:text-xs">
-            <span className="sm:hidden">Inversión</span>
-            <span className="hidden sm:inline">Inversión en producción</span>
+            <span className="sm:hidden">Gasto</span>
+            <span className="hidden sm:inline">Gasto de producción</span>
           </div>
           <div className="mt-1 whitespace-nowrap text-base font-bold text-stone-900 sm:text-2xl">
-            <Money value={kpis.inversionProduccion} />
+            <Money value={kpis.gastoProduccion} />
           </div>
           <div className="mt-0.5 hidden text-xs text-stone-500 sm:block">
             Telas + mano de obra + avíos
@@ -348,124 +490,24 @@ export function ArticulosPage() {
           </div>
         </div>
       </div>
+      </>
       )}
 
-      {/* Vista Mobile: Tarjetas compactas */}
-      <div className="space-y-3 sm:hidden">
-        {totalFiltrados === 0 ? (
-          <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
-            {hayFiltros
-              ? 'No se encontraron artículos con esos filtros.'
-              : 'No hay artículos cargados todavía.'}
+      {totalFiltrados === 0 ? (
+        <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
+          {hayFiltros
+            ? 'No se encontraron artículos con esos filtros.'
+            : 'No hay artículos cargados todavía.'}
+        </div>
+      ) : (
+        <>
+          {/* Mobile: tarjetas */}
+          <div className="space-y-3 sm:hidden">
+            {articulosPaginados.map((a) => renderArticuloCard(a))}
           </div>
-        ) : (
-          articulosPaginados.map((a) => {
-            const nombre = a.nombre || a.descripcion || 'Artículo'
-            const margen = Number(a.margenReal || 0)
-            const cantidad = Number(a.cantidadPrendas) || 0
-            const telasResumen = telasUnicas(a.telas || [])
-            const infoTaller = tallerDeArticulo(a)
 
-            return (
-              <div
-                key={a.id}
-                onClick={() => setViewing(a)}
-                className="cursor-pointer overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm transition-colors active:bg-stone-50"
-              >
-                <div className="px-3.5 pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
-                      {a.codigoArticulo}
-                    </span>
-                    <span
-                      title="Rendimiento (margen sobre costo)"
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        margen >= 100
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : margen >= 50
-                            ? 'bg-stone-100 text-stone-700'
-                            : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {margen.toFixed(1)}%
-                    </span>
-                  </div>
-
-                  <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
-                    <div className="truncate text-sm font-semibold text-stone-900">
-                      {nombre}
-                    </div>
-                    {telasResumen.length > 0 && (
-                      <div className="flex shrink-0 items-center gap-1">
-                        {telasResumen.map((t) => (
-                          <TelaTag
-                            key={t.key}
-                            telaNombre={t.telaNombre}
-                            compact
-                            active={esTelaActiva(t.telaNombre)}
-                            onClick={() => toggleTela(t.telaNombre)}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <TallerTag
-                    tallerId={a.tallerId}
-                    tallerNombre={a.tallerNombre}
-                    className="mt-1"
-                    active={!!infoTaller && esTallerActivo(infoTaller.id)}
-                    onClick={infoTaller ? () => toggleTaller(infoTaller) : undefined}
-                  />
-                </div>
-
-                <div className="mt-2.5 flex items-end justify-between gap-3 border-y border-stone-100 bg-stone-50/70 px-3.5 py-2.5">
-                  <div>
-                    <div className="text-[10px] text-stone-500">Precio venta</div>
-                    <div className="text-xl font-bold leading-tight text-stone-900">
-                      <Money value={a.precioVenta} />
-                    </div>
-                    <div className="text-[10px] text-stone-400">por prenda</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] text-stone-500">Cantidad</div>
-                    <div className="text-xl font-bold leading-tight text-stone-900">
-                      {cantidad}
-                    </div>
-                    <div className="text-[10px] text-stone-400">
-                      {cantidad === 1 ? 'prenda' : 'prendas'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 divide-x divide-stone-100 py-2 text-center">
-                  <div className="px-1.5">
-                    <div className="text-[10px] text-stone-500">Costo prenda</div>
-                    <div className="mt-0.5 text-xs font-semibold text-stone-900">
-                      <Money value={a.costoUnitario} />
-                    </div>
-                  </div>
-                  <div className="px-1.5">
-                    <div className="text-[10px] text-stone-500">Costo taller</div>
-                    <div className="mt-0.5 text-xs font-semibold text-stone-900">
-                      <Money value={a.manoObra} />
-                    </div>
-                  </div>
-                  <div className="px-1.5">
-                    <div className="text-[10px] text-stone-500">Ganancia total</div>
-                    <div className="mt-0.5 text-xs font-semibold text-emerald-800">
-                      +<Money value={a.gananciaTotal || 0} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )
-          })
-        )}
-      </div>
-
-      {/* Tabla de artículos */}
-      <div className="hidden overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm sm:block">
+          {/* Desktop: tabla */}
+          <div className="hidden overflow-x-auto rounded-lg border border-stone-200 bg-white shadow-sm sm:block">
         <table className="w-full divide-y divide-stone-200">
           <thead className="bg-stone-50">
             <tr>
@@ -474,6 +516,7 @@ export function ArticulosPage() {
               <th className={thRight}>Prendas</th>
               <th className={thRight}>Precio venta</th>
               <th className={thRight}>Venta total</th>
+              <th className={thRight}>Gasto total</th>
               <th className={thRight}>Ganancia total</th>
               <th className="px-4 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-stone-500">
                 Acciones
@@ -483,7 +526,7 @@ export function ArticulosPage() {
           <tbody className="divide-y divide-stone-100">
             {totalFiltrados === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-sm text-stone-400">
+                <td colSpan={8} className="px-4 py-8 text-center text-sm text-stone-400">
                   {hayFiltros
                     ? 'No se encontraron artículos con esos filtros.'
                     : 'No hay artículos cargados todavía.'}
@@ -497,6 +540,9 @@ export function ArticulosPage() {
                 const telasResumen = telasUnicas(a.telas || [])
                 const cantidadPrendas = Number(a.cantidadPrendas) || 0
                 const ventaTotal = (Number(a.precioVenta) || 0) * cantidadPrendas
+                const gastoTotal =
+                  Number(a.costoTotalProduccion) ||
+                  (Number(a.costoUnitario) || 0) * cantidadPrendas
                 const infoTaller = tallerDeArticulo(a)
 
                 return (
@@ -538,6 +584,9 @@ export function ArticulosPage() {
                     </td>
                     <td className={`${tdRight} font-medium`}>
                       <Money value={ventaTotal} />
+                    </td>
+                    <td className={`${tdRight} font-medium text-stone-600`}>
+                      <Money value={gastoTotal} />
                     </td>
                     <td className={`${tdRight} font-bold text-emerald-900`}>
                       <div>
@@ -589,7 +638,9 @@ export function ArticulosPage() {
             )}
           </tbody>
         </table>
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Paginación */}
       <Pagination

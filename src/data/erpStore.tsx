@@ -212,9 +212,16 @@ function nextCorteSeq(cortes: Corte[]) {
   return (numeros.length ? Math.max(...numeros) : 0) + 1
 }
 
+/** Quita el prefijo autogenerado "Encimada ENC-XXXX" de una descripción. */
+function limpiarDescripcionEncimada(descripcion?: string): string {
+  return String(descripcion || '')
+    .replace(/^\s*Encimada\s+ENC-\d+\s*[·-]?\s*/i, '')
+    .trim()
+}
+
 /**
- * Deja las series ART-/ENC- consecutivas (1..N) y mantiene sincronizadas las
- * descripciones "Encimada ENC-XXXX". Devuelve lo que cambió para persistirlo.
+ * Deja las series ART-/ENC- consecutivas (1..N). La encimada ya se guarda en los
+ * atributos del artículo, así que no se repite en la descripción.
  */
 function normalizarCodigos(articulos: Articulo[], encimadas: Encimada[]) {
   const encs = renumerarConsecutivos(
@@ -223,7 +230,6 @@ function normalizarCodigos(articulos: Articulo[], encimadas: Encimada[]) {
     (encimada) => encimada.codigo,
     (encimada, codigo) => ({ ...encimada, codigo }),
   )
-  const renombres = new Map(encs.mapaCodigos.map(({ antes, despues }) => [antes, despues]))
 
   const arts = renumerarConsecutivos(
     articulos,
@@ -234,12 +240,7 @@ function normalizarCodigos(articulos: Articulo[], encimadas: Encimada[]) {
 
   const cambiadosArts = new Map(arts.cambiados.map((articulo) => [articulo.id, articulo]))
   const artsFinal = arts.items.map((articulo) => {
-    const anterior = String(articulo.descripcion || '')
-      .trim()
-      .replace(/^Encimada\s+/i, '')
-    const nuevo = renombres.get(anterior)
-    if (!nuevo) return articulo
-    const descripcion = `Encimada ${nuevo}`
+    const descripcion = limpiarDescripcionEncimada(articulo.descripcion)
     if (descripcion === articulo.descripcion) return articulo
     const actualizado = { ...articulo, descripcion }
     cambiadosArts.set(articulo.id, actualizado)
@@ -506,7 +507,7 @@ function articuloDesdeItem(
     id: existente?.id ?? idSugerido ?? `art-${encimada.id}-${item.id}`,
     codigoArticulo: existente?.codigoArticulo ?? codigoSugerido,
     nombre: item.modeloNombre.trim(),
-    descripcion: `Encimada ${encimada.codigo}`,
+    descripcion: limpiarDescripcionEncimada(existente?.descripcion),
     cantidadPrendas,
     telas,
     costoTelaTotalUsado,

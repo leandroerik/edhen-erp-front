@@ -51,16 +51,19 @@ npm run lint           # always fails today, see below
 - Ajustes backup/restore, "limpiar todo", and "restablecer demo" only change local state +
   localStorage; they do **not** write to Sheets (restore can still trigger the auto-Corte effect
   below). A later sync or reload re-imports Sheet data.
-- Fabric/color/model catalogs are hardcoded in `src/data/mock.ts` (`mockTelas`, `mockColores`,
-  `mockModelos`) and rendered as form selects. The Sheets backend has no catalog tabs (only
-  Articulos, Cortes, Encimadas, Compras, Talleres, Pagos_Talleres, Proveedores), so adding a
-  tela/color/modelo requires editing code.
+- Fabric/color/model selects are hardcoded from `src/data/mock.ts` (`mockTelas`, `mockColores`,
+  `mockModelos`). The Sheets backend has no catalog tabs (only Articulos, Cortes, Encimadas,
+  Compras, Talleres, Pagos_Talleres, Proveedores), so adding a tela/color/modelo requires editing
+  code. Display-only helpers derive from data instead: `telasUnicas` dedupes telas from records
+  for tables/filters, and `colorSwatchClass` maps a color name to a Tailwind swatch class.
 - Styling is Tailwind v4 through `@tailwindcss/vite`; global CSS is `src/index.css`
   (`@import "tailwindcss"`). There is no `tailwind.config.js`. UI copy is Spanish; reuse
-  `formatARS` for money and `fechaISO`/`toISODate` for dates.
-- Shared helpers live in `src/utils/` (`format`, `stock`, `codigos`, `orden`, `talleres`).
-  `features/pagos/pagos.utils.ts` derives payment balances/estados; `features/articulos/stockRollos.ts`
-  builds roll options and falls back to `mockStock` when there are no compras.
+  `formatARS` for money and `fechaISO`/`toISODate` for dates. Shared TS types live in
+  `src/types/index.ts`.
+- Shared helpers live in `src/utils/` (`format`, `stock`, `codigos`, `orden`, `talleres`, `telas`,
+  `colores`). `features/pagos/pagos.utils.ts` derives payment balances/estados;
+  `features/articulos/stockRollos.ts` builds roll options and falls back to `mockStock` when there
+  are no compras.
 
 ## Google Sheets backend (manual deploy)
 
