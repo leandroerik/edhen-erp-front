@@ -861,17 +861,19 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
           ? Math.round(promedio * rollos * 10) / 10
           : Number(tela.cantidadUsada) || 0
       const costoUsado = Math.round(cantidadUsada * precioUnitario)
+      const telaNombre = String(ref.telaNombre || '').trim() || tela.telaNombre
 
       if (
         Math.abs(cantidadUsada - tela.cantidadUsada) < 0.05 &&
         Math.abs(precioUnitario - tela.precioUnitario) < 0.5 &&
-        Math.abs(costoUsado - tela.costoUsado) < 1
+        Math.abs(costoUsado - tela.costoUsado) < 1 &&
+        telaNombre === tela.telaNombre
       ) {
         return tela
       }
 
       cambio = true
-      return { ...tela, precioUnitario, cantidadUsada, costoUsado }
+      return { ...tela, telaNombre, precioUnitario, cantidadUsada, costoUsado }
     })
 
     if (!cambio) return

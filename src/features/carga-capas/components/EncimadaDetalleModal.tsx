@@ -1,4 +1,5 @@
 import { Button } from '../../../shared/components/Button'
+import { Money } from '../../../shared/components/Money'
 import { formatDate } from '../../../utils/format'
 import type { Encimada } from '../../../types'
 
@@ -30,6 +31,24 @@ const COLOR_SWATCH: Record<string, string> = {
   Terracota: 'bg-orange-700',
 }
 
+function calcularPorcentajesPonderados(cantidades: number[]): number[] {
+  const total = cantidades.reduce((a, b) => a + (Number(b) || 0), 0)
+  if (total <= 0) {
+    const igual = Math.round((100 / (cantidades.length || 1)) * 10) / 10
+    return cantidades.map(() => igual)
+  }
+
+  let acumulado = 0
+  return cantidades.map((c, idx) => {
+    if (idx === cantidades.length - 1) {
+      return Math.round((100 - acumulado) * 10) / 10
+    }
+    const pct = Math.round(((Number(c) || 0) / total) * 1000) / 10
+    acumulado += pct
+    return pct
+  })
+}
+
 export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Props) {
   const itemsValidos = encimada.items.filter(
     (item) => item.modeloNombre.trim() && item.cantidad > 0,
@@ -37,6 +56,26 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
   const capasTotales = encimada.cargas.reduce((a, c) => a + (Number(c.capas) || 0), 0)
   const tallesPorCapa = itemsValidos.reduce((a, i) => a + (Number(i.cantidad) || 0), 0)
   const prendasTotales = capasTotales * tallesPorCapa
+  const costoTotalTelas = (encimada.telasUsadas || []).reduce(
+    (a, t) => a + (Number(t.costoUsado) || 0),
+    0,
+  )
+  const porcentajes = calcularPorcentajesPonderados(itemsValidos.map((i) => Number(i.cantidad) || 0))
+  const itemsConCosto = itemsValidos.map((item, idx) => {
+    const pctGuardado = Number(item.porcentaje)
+    const porcentaje =
+      Number.isFinite(pctGuardado) && pctGuardado > 0 ? pctGuardado : porcentajes[idx] || 0
+    const cantidad = Number(item.cantidad) || 0
+    const prendasModelo = capasTotales * cantidad
+    const costoTelaModelo = (costoTotalTelas * porcentaje) / 100
+    return {
+      ...item,
+      porcentaje,
+      prendasModelo,
+      costoTelaModelo,
+      costoTelaPorPrenda: prendasModelo > 0 ? costoTelaModelo / prendasModelo : 0,
+    }
+  })
 
   const capasPorColor = new Map<
     string,
@@ -134,20 +173,25 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
 
           {/* Prendas por modelo y color */}
           <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
-            <div className="border-b border-stone-200 bg-stone-50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3.5 py-2.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-stone-700">
                 Prendas por modelo y color
               </span>
+              {costoTotalTelas > 0 && (
+                <span className="text-[11px] text-stone-500">
+                  Tela total: <Money value={costoTotalTelas} />
+                </span>
+              )}
             </div>
 
             {/* Mobile: resumen por modelo con desglose de colores */}
             <div className="space-y-2 p-2 sm:hidden">
-              {itemsValidos.length === 0 ? (
+              {itemsConCosto.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-stone-200 px-3 py-4 text-center text-xs text-stone-400">
                   Sin modelos cargados.
                 </div>
               ) : (
-                itemsValidos.map((item) => {
+                itemsConCosto.map((item) => {
                   const cantidad = Number(item.cantidad) || 0
                   return (
                     <div
@@ -160,18 +204,33 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                             {item.modeloNombre}
                           </div>
                           <div className="text-[10px] text-stone-500">
-                            {cantidad} {cantidad === 1 ? 'talle' : 'talles'} por capa
+                            {cantidad} {cantidad === 1 ? 'talle' : 'talles'} por capa · {item.prendasModelo} prendas
                           </div>
                         </div>
-                        <div className="shrink-0 text-right">
-                          <div className="font-semibold text-stone-900">
-                            {capasTotales * cantidad} prendas
-                          </div>
-                          <div className="text-[10px] text-stone-500">total del modelo</div>
-                        </div>
+                        <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          {item.porcentaje.toFixed(1)}% tela
+                        </span>
                       </div>
+
+                      {costoTotalTelas > 0 && (
+                        <div className="mt-2 grid grid-cols-2 gap-1.5">
+                          <div className="rounded-md border border-stone-200 bg-white px-2 py-1.5">
+                            <div className="text-[10px] text-stone-500">Costo tela</div>
+                            <div className="font-semibold text-stone-900">
+                              <Money value={item.costoTelaModelo} />
+                            </div>
+                          </div>
+                          <div className="rounded-md border border-stone-200 bg-white px-2 py-1.5">
+                            <div className="text-[10px] text-stone-500">Tela/prenda</div>
+                            <div className="font-semibold text-stone-900">
+                              <Money value={item.costoTelaPorPrenda} />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       {colores.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1">
+                        <div className="mt-2 flex flex-wrap gap-1">
                           {colores.map((color) => (
                             <span
                               key={color.key}
@@ -194,19 +253,28 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                   )
                 })
               )}
-              {itemsValidos.length > 0 && (
+              {itemsConCosto.length > 0 && (
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs">
                   <span className="font-semibold text-stone-900">Total</span>
-                  <span className="font-bold text-stone-900">{prendasTotales} prendas</span>
+                  <div className="text-right">
+                    <div className="font-bold text-stone-900">{prendasTotales} prendas</div>
+                    {costoTotalTelas > 0 && (
+                      <div className="text-[10px] text-stone-500">
+                        <Money value={costoTotalTelas} /> tela ·{' '}
+                        {prendasTotales > 0 ? <Money value={costoTotalTelas / prendasTotales} /> : '—'}/prenda
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
             <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-[420px] divide-y divide-stone-200">
+              <table className="w-full min-w-[560px] divide-y divide-stone-200">
                 <thead className="bg-white">
                   <tr>
                     <th className={`${th} text-left`}>Modelo</th>
+                    <th className={thRight}>% tela</th>
                     {colores.map((color) => (
                       <th key={color.key} className={thRight}>
                         <div>{color.nombre}</div>
@@ -216,20 +284,22 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                       </th>
                     ))}
                     <th className={thRight}>Total</th>
+                    {costoTotalTelas > 0 && <th className={thRight}>Costo tela</th>}
+                    {costoTotalTelas > 0 && <th className={thRight}>Tela/prenda</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {itemsValidos.length === 0 ? (
+                  {itemsConCosto.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={colores.length + 2}
+                        colSpan={colores.length + (costoTotalTelas > 0 ? 5 : 3)}
                         className="px-3 py-4 text-center text-xs text-stone-400"
                       >
                         Sin modelos cargados.
                       </td>
                     </tr>
                   ) : (
-                    itemsValidos.map((item) => {
+                    itemsConCosto.map((item) => {
                       const cantidad = Number(item.cantidad) || 0
                       return (
                         <tr key={item.id}>
@@ -241,23 +311,35 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                               {cantidad} {cantidad === 1 ? 'talle' : 'talles'} por capa
                             </div>
                           </td>
+                          <td className={`${tdRight} text-stone-600`}>{item.porcentaje.toFixed(1)}%</td>
                           {colores.map((color) => (
                             <td key={color.key} className={tdRight}>
                               {color.capas * cantidad}
                             </td>
                           ))}
                           <td className={`${tdRight} font-semibold text-stone-900`}>
-                            {capasTotales * cantidad}
+                            {item.prendasModelo}
                           </td>
+                          {costoTotalTelas > 0 && (
+                            <td className={tdRight}>
+                              <Money value={item.costoTelaModelo} />
+                            </td>
+                          )}
+                          {costoTotalTelas > 0 && (
+                            <td className={`${tdRight} text-stone-600`}>
+                              <Money value={item.costoTelaPorPrenda} />
+                            </td>
+                          )}
                         </tr>
                       )
                     })
                   )}
                 </tbody>
-                {itemsValidos.length > 0 && colores.length > 0 && (
+                {itemsConCosto.length > 0 && (
                   <tfoot className="bg-stone-50">
                     <tr>
                       <td className={`${td} font-semibold text-stone-900`}>Total</td>
+                      <td className={`${tdRight} font-semibold text-stone-900`}>100%</td>
                       {colores.map((color) => (
                         <td
                           key={color.key}
@@ -269,6 +351,16 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                       <td className={`${tdRight} font-bold text-stone-900`}>
                         {prendasTotales}
                       </td>
+                      {costoTotalTelas > 0 && (
+                        <td className={`${tdRight} font-bold text-stone-900`}>
+                          <Money value={costoTotalTelas} />
+                        </td>
+                      )}
+                      {costoTotalTelas > 0 && (
+                        <td className={`${tdRight} text-stone-500`}>
+                          {prendasTotales > 0 ? <Money value={costoTotalTelas / prendasTotales} /> : '—'}
+                        </td>
+                      )}
                     </tr>
                   </tfoot>
                 )}

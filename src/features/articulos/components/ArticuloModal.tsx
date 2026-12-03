@@ -301,10 +301,13 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
   }) => buscarPrecioVigente(tela, opcionesStock)
 
   const telasConCambio = telasCalculadas.filter((tela) => {
-    const precioActual = precioActualTela(tela)?.precioUnitario
+    const actual = precioActualTela(tela)
+    const precioActual = actual?.precioUnitario
+    const nombreActual = String(actual?.telaNombre || '').trim()
     return (
-      typeof precioActual === 'number' &&
-      Math.abs(precioActual - tela.precioUnitario) > 0.5
+      (typeof precioActual === 'number' &&
+        Math.abs(precioActual - tela.precioUnitario) > 0.5) ||
+      (!!nombreActual && nombreActual !== String(tela.telaNombre || '').trim())
     )
   })
 
@@ -455,6 +458,7 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
         const mismaCompra = opcion.compraCodigo === tela.compraCodigo
         return {
           ...tela,
+          telaNombre: String(opcion.telaNombre || '').trim() || tela.telaNombre,
           precioUnitario: Number(opcion.precioUnitario) || tela.precioUnitario,
           rollosLote: opcion.rollosLote || tela.rollosLote,
           cantidadLote: opcion.cantidadLote || tela.cantidadLote,
@@ -476,15 +480,16 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
         const previa = telasCalculadas[idx]
         return (
           Math.abs(tela.precioUnitario - previa.precioUnitario) > 0.5 ||
-          Math.abs(tela.cantidadUsada - previa.cantidadUsada) > 0.05
+          Math.abs(tela.cantidadUsada - previa.cantidadUsada) > 0.05 ||
+          tela.telaNombre !== previa.telaNombre
         )
       })
 
       if (!hayCambios) {
         window.alert(
           comprasSheets
-            ? 'Los precios y metrajes ya coinciden con las compras de Sheets.'
-            : 'No se pudo consultar Sheets. Los datos locales ya están al día.',
+            ? 'Los precios, nombres y metrajes ya coinciden con las compras de Sheets.'
+            : 'No se pudo consultar Sheets. Los datos locales ya estǭn al d��a.',
         )
         return
       }

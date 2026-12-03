@@ -44,28 +44,64 @@ function newLote(): LoteColor {
   }
 }
 
+function tieneDatosLote(lote: Pick<LoteColor, 'colorNombre' | 'rollos' | 'cantidad'>) {
+  return String(lote.colorNombre ?? '').trim().length > 0 || (Number(lote.rollos) || 0) > 0 || (Number(lote.cantidad) || 0) > 0
+}
+
+function ensureLoteGhost(lotes: LoteColor[]) {
+  const base = lotes.length ? lotes : [newLote()]
+  const last = base[base.length - 1]
+  return tieneDatosLote(last) ? [...base, newLote()] : base
+}
+
 export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
   const { proveedores, compras, encimadas, articulos, addProveedor } = useErpStore()
+  const comprasPorFecha = compra
+    ? []
+    : [...compras].sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')))
+  const ultimaCompraProveedor = comprasPorFecha.find((c) => String(c.proveedorNombre ?? '').trim())
+  const ultimaCompraTela = comprasPorFecha.find((c) => String(c.telaNombre ?? '').trim())
+
   const proveedoresSugeridos = (() => {
     const mapa = new Map<string, string>()
-    for (const p of proveedores) {
-      const nombre = String(p.nombre ?? '').trim()
-      if (nombre) mapa.set(nombre.toLowerCase(), nombre)
+    const agregar = (nombreRaw?: string) => {
+      const nombre = String(nombreRaw ?? '').trim()
+      if (!nombre) return
+      const key = nombre.toLowerCase()
+      if (!mapa.has(key)) mapa.set(key, nombre)
     }
-    for (const compraItem of compras) {
-      const nombre = String(compraItem.proveedorNombre ?? '').trim()
-      if (nombre) mapa.set(nombre.toLowerCase(), nombre)
-    }
+    agregar(ultimaCompraProveedor?.proveedorNombre)
+    for (const p of proveedores) agregar(p.nombre)
+    for (const compraItem of compras) agregar(compraItem.proveedorNombre)
     return Array.from(mapa.entries()).map(([id, nombre]) => ({ id, nombre }))
   })()
+
+  const telasSugeridas = (() => {
+    const mapa = new Map<string, string>()
+    const agregar = (nombreRaw?: string) => {
+      const nombre = String(nombreRaw ?? '').trim()
+      if (!nombre) return
+      const key = nombre.toLowerCase()
+      if (!mapa.has(key)) mapa.set(key, nombre)
+    }
+    agregar(ultimaCompraTela?.telaNombre)
+    for (const compraItem of compras) agregar(compraItem.telaNombre)
+    for (const t of mockTelas) agregar(t.nombre)
+    return Array.from(mapa.entries()).map(([id, nombre]) => ({ id, nombre }))
+  })()
+
   const [fecha, setFecha] = useState(() => String(compra?.fecha ?? hoyISO()))
-  const [proveedor, setProveedor] = useState(() =>
-    String(compra?.proveedorNombre ?? proveedoresSugeridos[0]?.nombre ?? ''),
+  const [proveedor, setProveedor] = useState(() => {
+    const nombre = String(compra?.proveedorNombre ?? ultimaCompraProveedor?.proveedorNombre ?? '').trim()
+    return nombre || proveedoresSugeridos[0]?.nombre || ''
+  })
+  const [tela, setTela] = useState(() => {
+    const nombre = String(compra?.telaNombre ?? ultimaCompraTela?.telaNombre ?? '').trim()
+    return nombre || telasSugeridas[0]?.nombre || ''
+  })
+  const [unidad, setUnidad] = useState<UnidadTela>(
+    () => compra?.unidadCompra ?? ultimaCompraTela?.unidadCompra ?? 'METRO',
   )
-  const [tela, setTela] = useState(() =>
-    String(compra?.telaNombre ?? mockTelas[0]?.nombre ?? ''),
-  )
-  const [unidad, setUnidad] = useState<UnidadTela>(() => compra?.unidadCompra ?? 'METRO')
   const [precioUnitario, setPrecioUnitario] = useState<number>(
     () => Number(compra?.precioUnitario) || 0,
   )
@@ -75,7 +111,9 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
   )
   const [flete, setFlete] = useState<number>(() => compra?.flete ?? 0)
   const [lotes, setLotes] = useState<LoteColor[]>(() =>
-    compra?.lotes?.length ? compra.lotes.map((lote) => ({ ...lote })) : [newLote()],
+    compra?.lotes?.length
+      ? ensureLoteGhost(compra.lotes.map((lote) => ({ ...lote })))
+      : [newLote()],
   )
 
   if (!open) return null
@@ -143,17 +181,13 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
     )
 
   const updateLote = (id: string, patch: Partial<LoteColor>) => {
-    setLotes((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))
-  }
-
-  const addLote = () => {
-    setLotes((prev) => [...prev, newLote()])
+    setLotes((prev) => ensureLoteGhost(prev.map((l) => (l.id === id ? { ...l, ...patch } : l))))
   }
 
   const removeLote = (id: string) => {
     setLotes((prev) => {
       const next = prev.filter((l) => l.id !== id)
-      return next.length ? next : [newLote()]
+      return ensureLoteGhost(next.length ? next : [newLote()])
     })
   }
 
@@ -271,7 +305,7 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
                 placeholder="Ej. Morley"
               />
               <datalist id="telas-compra">
-                {mockTelas.map((t) => (
+                {telasSugeridas.map((t) => (
                   <option key={t.id} value={t.nombre} />
                 ))}
               </datalist>
@@ -439,15 +473,9 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
             ))}
           </datalist>
 
-          <div className="mt-2">
-            <button
-              type="button"
-              onClick={addLote}
-              className="text-xs font-medium text-amber-700 hover:text-amber-800"
-            >
-              + Agregar otro color
-            </button>
-          </div>
+          <p className="mt-2 px-1 text-[10px] text-stone-400">
+            Escribí en la última fila para agregar otro color.
+          </p>
         </div>
 
         {/* Pie */}

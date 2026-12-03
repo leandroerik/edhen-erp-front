@@ -11,6 +11,7 @@ import {
   DisponibilidadTelaModal,
   type ColorDisponible,
 } from '../components/DisponibilidadTelaModal'
+import { exportarStockPosCsv } from '../exportStockPos'
 import type { UnidadTela } from '../../../types'
 
 const th = 'px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-stone-500'
@@ -41,7 +42,7 @@ function esPantallaMobile() {
   }
 }
 
-interface StockGeneralTela {
+export interface StockGeneralTela {
   telaId: string
   telaNombre: string
   unidad: UnidadTela
@@ -156,8 +157,8 @@ export function ResumenPage() {
     } catch {
       // fallback
     }
-    // En mobile arrancan ocultas para no ocupar espacio; en desktop visibles.
-    return esPantallaMobile() ? [...KPI_IDS] : []
+    // Arrancan ocultas; el usuario puede mostrarlas.
+    return [...KPI_IDS]
   })
 
   useEffect(() => {
@@ -290,6 +291,8 @@ export function ResumenPage() {
 
   const totalAPagarTalleres = useMemo(() => {
     return cortes.reduce((acc, corte) => {
+      // El saldo se considera cuando el corte ya fue llevado al taller.
+      if (corte.estado === 'PREPARADO') return acc
       const res = resumenPagoCorte(corte, pagos)
       return acc + (res.saldo > 0 ? res.saldo : 0)
     }, 0)
@@ -1040,6 +1043,13 @@ export function ResumenPage() {
               />
               Ocultar agotadas
             </label>
+            <button
+              type="button"
+              onClick={() => exportarStockPosCsv(stockFiltrado)}
+              className="inline-flex h-9 items-center justify-center rounded-md border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
+            >
+              Exportar POS
+            </button>
           </div>
         </div>
 

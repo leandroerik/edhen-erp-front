@@ -33,6 +33,9 @@ npm run lint           # always fails today, see below
   `ErpStoreProvider`. `src/App.tsx` routes `/resumen`, `/rollos`, `/articulos`, `/carga-capas`,
   `/cortes`, `/talleres`, `/pagos`, `/ajustes`; `/`, `/stock`, and unknown paths redirect to
   `/resumen`.
+- `ArticulosPage` accepts deep links `/articulos?articulo=<id|codigo>` (used from Resumen).
+  Its search and tela/taller filters are client-side; the metrics summary/cards are derived from
+  the filtered list, not stored.
 - Feature code lives in `src/features/<dominio>/{pages,components}`; reusable UI in
   `src/shared/{layout,components}`. There is no features barrel or shared API layer beyond
   `gasClient.ts`.
@@ -91,9 +94,10 @@ npm run lint           # always fails today, see below
   `encimadaItemId`) and pushes them to Sheets; deleting an encimada renumbers the rest.
 - `erpStore` renumbers `ART-`/`ENC-` codes consecutively on delete/sync
   (`normalizarCodigos` + `renumerarConsecutivos`) and repairs descriptions like
-  `Encimada ENC-…`. `addArticulo` itself creates a matching `Corte`, and an effect also auto-creates
-  one for an article with `tallerId` but no `corteId`; that effect fires after `hidratarDatos` too,
-  so even a "local-only" backup restore can POST generated cortes to Sheets. These are deliberate.
+  `Encimada ENC-…`. `addArticulo` creates a matching `Corte` only when the article has a
+  `tallerId`; an effect also auto-creates one for an article with `tallerId` but no `corteId`.
+  That effect fires after `hidratarDatos` too, so even a "local-only" backup restore can POST
+  generated cortes to Sheets. These are deliberate.
 - `deletePagoTaller` removes the payment only locally — there is no GAS delete action for pagos.
 - Dates are stored as `YYYY-MM-DD` (`fechaISO`, `toISODate`), not UTC ISO strings. Sheets returns
   full ISO timestamps; `toISOString()` shifts the day and breaks `<input type="date">`.

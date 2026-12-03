@@ -210,10 +210,13 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
   const telasConCambio = useMemo(
     () =>
       telasUsadas.filter((tela) => {
-        const actual = buscarPrecioVigente(tela, opcionesStock)?.precioUnitario
+        const actual = buscarPrecioVigente(tela, opcionesStock)
+        const precioActual = actual?.precioUnitario
+        const nombreActual = String(actual?.telaNombre || '').trim()
         return (
-          typeof actual === 'number' &&
-          Math.abs(actual - (Number(tela.precioUnitario) || 0)) > 0.5
+          (typeof precioActual === 'number' &&
+            Math.abs(precioActual - (Number(tela.precioUnitario) || 0)) > 0.5) ||
+          (!!nombreActual && nombreActual !== String(tela.telaNombre || '').trim())
         )
       }),
     [telasUsadas, opcionesStock],
@@ -243,6 +246,7 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
         const mismaCompra = opcion.compraCodigo === tela.compraCodigo
         return {
           ...tela,
+          telaNombre: String(opcion.telaNombre || '').trim() || tela.telaNombre,
           precioUnitario: precio,
           rollosDisponibles: Math.max(rollos, opcion.rollosDisponibles + rollos),
           cantidadDisponible:
@@ -260,15 +264,16 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
         const previa = telasUsadas[idx]
         return (
           Math.abs(tela.precioUnitario - previa.precioUnitario) > 0.5 ||
-          Math.abs(tela.cantidadUsada - previa.cantidadUsada) > 0.05
+          Math.abs(tela.cantidadUsada - previa.cantidadUsada) > 0.05 ||
+          tela.telaNombre !== previa.telaNombre
         )
       })
 
       if (!hayCambios) {
         window.alert(
           comprasSheets
-            ? 'Los precios y metrajes ya coinciden con las compras de Sheets.'
-            : 'No se pudo consultar Sheets. Los datos locales ya están al día.',
+            ? 'Los precios, nombres y metrajes ya coinciden con las compras de Sheets.'
+            : 'No se pudo consultar Sheets. Los datos locales ya estǭn al d��a.',
         )
         return
       }
@@ -438,6 +443,43 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
     setItems((prev) => {
       const next = prev.map((i) => (i.id === id ? { ...i, modeloNombre } : i))
       return ensureItemsGhost(next)
+    })
+  }
+
+  const updateItemPorcentaje = (id: string, porcentaje: number) => {
+    setItems((prev) => {
+      const idx = prev.findIndex((i) => i.id === id)
+      if (idx < 0) return prev
+      let val = Math.max(0, Math.min(100, Math.round((Number(porcentaje) || 0) * 10) / 10))
+      const otros = prev.filter((_, i) => i !== idx)
+      const otrosValidos = otros.filter((i) => i.modeloNombre.trim() && i.cantidad > 0)
+      const base =
+        otrosValidos.length > 0 ? otrosValidos : otros.filter((i) => i.modeloNombre.trim() || i.cantidad > 0)
+      if (base.length === 0) val = 100
+      const restante = Math.round((100 - val) * 10) / 10
+      const pesos = base.map((i) => Math.max(0, Number(i.cantidad) || 0))
+      const totalPeso = pesos.reduce((a, b) => a + b, 0)
+      let acumulado = 0
+      const pctPorId = new Map<string, number>()
+      base.forEach((it, i) => {
+        if (i === base.length - 1) {
+          pctPorId.set(it.id, Math.round((restante - acumulado) * 10) / 10)
+        } else {
+          const p =
+            totalPeso > 0
+              ? Math.round(((restante * pesos[i]) / totalPeso) * 10) / 10
+              : Math.round((restante / base.length) * 10) / 10
+          pctPorId.set(it.id, p)
+          acumulado += p
+        }
+      })
+      return ensureItemsGhost(
+        prev.map((it) => {
+          if (it.id === id) return { ...it, porcentaje: val }
+          if (pctPorId.has(it.id)) return { ...it, porcentaje: pctPorId.get(it.id) }
+          return { ...it, porcentaje: 0 }
+        }),
+      )
     })
   }
 
@@ -615,9 +657,6 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                   </tbody>
                 </table>
               </div>
-              <div className="mt-1.5 text-[10px] text-stone-400 px-1">
-                Escribí en la última fila para agregar más colores.
-              </div>
             </div>
 
             {/* Modelos — tabla unificada mobile + desktop */}
@@ -631,19 +670,22 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                   {itemsValidos.length === 1 ? 'modelo' : 'modelos'}
                 </span>
               </div>
-              <div className="overflow-hidden rounded border border-stone-200">
-                <table className="w-full divide-y divide-stone-200">
+              <div className="overflow-x-auto rounded border border-stone-200">
+                <table className="w-full min-w-[430px] divide-y divide-stone-200">
                   <thead className="bg-stone-50">
                     <tr>
                       <th className={`${th} text-left`}>Modelo</th>
                       <th className={thRight} title="Talles o moldes en tizada">Talles</th>
+                      <th className="px-2 py-2 text-right text-[11px] font-medium uppercase tracking-wide text-stone-400" title="Porcentaje de tela asignado al modelo">% tela</th>
                       <th className={thRight} title="Prendas = capas × talles">Prendas</th>
                       <th className="w-8" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                     {items.map((it) => {
-                      const prendasItem = capasTotales * (Number(it.cantidad) || 0)
+                      const cantidad = Number(it.cantidad) || 0
+                      const prendasItem = capasTotales * cantidad
+                      const esValido = it.modeloNombre.trim() && cantidad > 0
                       return (
                         <tr key={it.id}>
                           <td className="p-1.5">
@@ -667,6 +709,26 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                               }
                               placeholder="1"
                             />
+                          </td>
+                          <td className="p-1.5 text-right">
+                            <div className="inline-flex items-center gap-0.5 text-stone-500">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={0.1}
+                                className="h-8 w-14 rounded border border-stone-200 bg-stone-50 px-1 text-center text-xs text-stone-600 focus:border-amber-500 focus:bg-white focus:outline-none disabled:bg-stone-100 disabled:text-stone-300"
+                                value={esValido ? Number(it.porcentaje || 0) : ''}
+                                onFocus={(e) => e.currentTarget.select()}
+                                onChange={(e) =>
+                                  updateItemPorcentaje(it.id, Number(e.target.value) || 0)
+                                }
+                                placeholder="0"
+                                disabled={!esValido}
+                                title="Porcentaje de tela para este modelo"
+                              />
+                              <span className="text-[11px] text-stone-400">%</span>
+                            </div>
                           </td>
                           <td className={`${tdRight} font-semibold text-stone-700`}>
                             {prendasItem}
