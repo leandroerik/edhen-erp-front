@@ -175,16 +175,16 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
           <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3.5 py-2.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-stone-700">
-                Prendas por modelo y color
+                Prendas por modelo
               </span>
               {costoTotalTelas > 0 && (
                 <span className="text-[11px] text-stone-500">
-                  Tela total: <Money value={costoTotalTelas} />
+                  Tela: <Money value={costoTotalTelas} />
                 </span>
               )}
             </div>
 
-            {/* Mobile: resumen por modelo con desglose de colores */}
+            {/* Mobile */}
             <div className="space-y-2 p-2 sm:hidden">
               {itemsConCosto.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-stone-200 px-3 py-4 text-center text-xs text-stone-400">
@@ -194,41 +194,21 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                 itemsConCosto.map((item) => {
                   const cantidad = Number(item.cantidad) || 0
                   return (
-                    <div
-                      key={item.id}
-                      className="rounded-lg border border-stone-200 bg-stone-50/60 p-2.5 text-xs"
-                    >
+                    <div key={item.id} className="rounded-lg border border-stone-200 bg-stone-50/40 p-2.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-stone-900">
-                            {item.modeloNombre}
-                          </div>
-                          <div className="text-[10px] text-stone-500">
-                            {cantidad} {cantidad === 1 ? 'talle' : 'talles'} por capa · {item.prendasModelo} prendas
+                          <div className="truncate font-medium text-stone-900">{item.modeloNombre}</div>
+                          <div className="text-[10px] text-stone-400">
+                            {cantidad} {cantidad === 1 ? 'talle' : 'talles'}/capa · {item.porcentaje.toFixed(0)}% tela
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                          {item.porcentaje.toFixed(1)}% tela
-                        </span>
+                        <div className="shrink-0 text-right">
+                          <div className="font-semibold text-stone-900">{item.prendasModelo} uds</div>
+                          {costoTotalTelas > 0 && (
+                            <div className="text-[10px] text-stone-400"><Money value={item.costoTelaPorPrenda} />/u</div>
+                          )}
+                        </div>
                       </div>
-
-                      {costoTotalTelas > 0 && (
-                        <div className="mt-2 grid grid-cols-2 gap-1.5">
-                          <div className="rounded-md border border-stone-200 bg-white px-2 py-1.5">
-                            <div className="text-[10px] text-stone-500">Costo tela</div>
-                            <div className="font-semibold text-stone-900">
-                              <Money value={item.costoTelaModelo} />
-                            </div>
-                          </div>
-                          <div className="rounded-md border border-stone-200 bg-white px-2 py-1.5">
-                            <div className="text-[10px] text-stone-500">Tela/prenda</div>
-                            <div className="font-semibold text-stone-900">
-                              <Money value={item.costoTelaPorPrenda} />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
                       {colores.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
                           {colores.map((color) => (
@@ -236,15 +216,9 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                               key={color.key}
                               className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-1.5 py-0.5 text-[10px] text-stone-600"
                             >
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full border border-stone-300 ${
-                                  COLOR_SWATCH[color.nombre] ?? 'bg-stone-200'
-                                }`}
-                              />
-                              {color.nombre}:{' '}
-                              <strong className="font-semibold text-stone-800">
-                                {color.capas * cantidad}
-                              </strong>
+                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full border border-stone-300 ${COLOR_SWATCH[color.nombre] ?? 'bg-stone-200'}`} />
+                              {color.nombre}
+                              <strong className="font-semibold text-stone-800">{color.capas * cantidad}</strong>
                             </span>
                           ))}
                         </div>
@@ -257,44 +231,36 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs">
                   <span className="font-semibold text-stone-900">Total</span>
                   <div className="text-right">
-                    <div className="font-bold text-stone-900">{prendasTotales} prendas</div>
-                    {costoTotalTelas > 0 && (
-                      <div className="text-[10px] text-stone-500">
-                        <Money value={costoTotalTelas} /> tela ·{' '}
-                        {prendasTotales > 0 ? <Money value={costoTotalTelas / prendasTotales} /> : '—'}/prenda
-                      </div>
+                    <span className="font-bold text-stone-900">{prendasTotales} uds</span>
+                    {costoTotalTelas > 0 && prendasTotales > 0 && (
+                      <span className="ml-2 text-[10px] text-stone-400"><Money value={costoTotalTelas / prendasTotales} />/u</span>
                     )}
                   </div>
                 </div>
               )}
             </div>
 
+            {/* Desktop */}
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] divide-y divide-stone-200">
                 <thead className="bg-white">
                   <tr>
                     <th className={`${th} text-left`}>Modelo</th>
-                    <th className={thRight}>% tela</th>
                     {colores.map((color) => (
-                      <th key={color.key} className={thRight}>
-                        <div>{color.nombre}</div>
-                        <div className="text-[10px] font-normal normal-case text-stone-400">
-                          {color.capas} capas
-                        </div>
+                      <th key={color.key} className={`${th} text-right`}>
+                        <div className="text-[11px]">{color.nombre}</div>
+                        <div className="text-[10px] font-normal normal-case text-stone-400">{color.capas}c</div>
                       </th>
                     ))}
-                    <th className={thRight}>Total</th>
+                    <th className={thRight}>Prendas</th>
+                    <th className="px-2 py-2.5 text-right text-[11px] font-medium uppercase tracking-wide text-stone-400">% tela</th>
                     {costoTotalTelas > 0 && <th className={thRight}>Costo tela</th>}
-                    {costoTotalTelas > 0 && <th className={thRight}>Tela/prenda</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {itemsConCosto.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={colores.length + (costoTotalTelas > 0 ? 5 : 3)}
-                        className="px-3 py-4 text-center text-xs text-stone-400"
-                      >
+                      <td colSpan={colores.length + (costoTotalTelas > 0 ? 4 : 3)} className="px-3 py-4 text-center text-xs text-stone-400">
                         Sin modelos cargados.
                       </td>
                     </tr>
@@ -304,30 +270,18 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                       return (
                         <tr key={item.id}>
                           <td className={td}>
-                            <div className="font-medium text-stone-900">
-                              {item.modeloNombre}
-                            </div>
-                            <div className="text-[10px] text-stone-500">
-                              {cantidad} {cantidad === 1 ? 'talle' : 'talles'} por capa
-                            </div>
+                            <div className="font-medium text-stone-900">{item.modeloNombre}</div>
+                            <div className="text-[10px] text-stone-400">{cantidad} {cantidad === 1 ? 'talle' : 'talles'}/capa</div>
                           </td>
-                          <td className={`${tdRight} text-stone-600`}>{item.porcentaje.toFixed(1)}%</td>
                           {colores.map((color) => (
-                            <td key={color.key} className={tdRight}>
-                              {color.capas * cantidad}
-                            </td>
+                            <td key={color.key} className={`${tdRight} text-stone-700`}>{color.capas * cantidad}</td>
                           ))}
-                          <td className={`${tdRight} font-semibold text-stone-900`}>
-                            {item.prendasModelo}
-                          </td>
+                          <td className={`${tdRight} font-semibold text-stone-900`}>{item.prendasModelo}</td>
+                          <td className="px-2 py-2.5 text-right text-xs text-stone-400 tabular-nums">{item.porcentaje.toFixed(0)}%</td>
                           {costoTotalTelas > 0 && (
                             <td className={tdRight}>
-                              <Money value={item.costoTelaModelo} />
-                            </td>
-                          )}
-                          {costoTotalTelas > 0 && (
-                            <td className={`${tdRight} text-stone-600`}>
-                              <Money value={item.costoTelaPorPrenda} />
+                              <div className="font-medium text-stone-800"><Money value={item.costoTelaModelo} /></div>
+                              <div className="text-[10px] text-stone-400"><Money value={item.costoTelaPorPrenda} />/u</div>
                             </td>
                           )}
                         </tr>
@@ -339,26 +293,15 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                   <tfoot className="bg-stone-50">
                     <tr>
                       <td className={`${td} font-semibold text-stone-900`}>Total</td>
-                      <td className={`${tdRight} font-semibold text-stone-900`}>100%</td>
                       {colores.map((color) => (
-                        <td
-                          key={color.key}
-                          className={`${tdRight} font-semibold text-stone-900`}
-                        >
-                          {color.capas * tallesPorCapa}
-                        </td>
+                        <td key={color.key} className={`${tdRight} font-semibold text-stone-700`}>{color.capas * tallesPorCapa}</td>
                       ))}
-                      <td className={`${tdRight} font-bold text-stone-900`}>
-                        {prendasTotales}
-                      </td>
+                      <td className={`${tdRight} font-bold text-stone-900`}>{prendasTotales}</td>
+                      <td className="px-2 py-2.5 text-right text-xs font-medium text-stone-400">100%</td>
                       {costoTotalTelas > 0 && (
-                        <td className={`${tdRight} font-bold text-stone-900`}>
-                          <Money value={costoTotalTelas} />
-                        </td>
-                      )}
-                      {costoTotalTelas > 0 && (
-                        <td className={`${tdRight} text-stone-500`}>
-                          {prendasTotales > 0 ? <Money value={costoTotalTelas / prendasTotales} /> : '—'}
+                        <td className={tdRight}>
+                          <div className="font-bold text-stone-900"><Money value={costoTotalTelas} /></div>
+                          <div className="text-[10px] text-stone-400">{prendasTotales > 0 ? <><Money value={costoTotalTelas / prendasTotales} />/u</> : '—'}</div>
                         </td>
                       )}
                     </tr>
