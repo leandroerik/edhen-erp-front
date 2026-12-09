@@ -428,9 +428,9 @@ export function ArticulosPage() {
         </div>
       </div>
 
-      {/* Aparece recién al tocar un tag: muestra solo los seleccionados para quitarlos fácil */}
+            {/* Tags seleccionados + resumen compacto */}
       {(telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2 sm:p-2.5">
           {telasSeleccionadas.length > 0 && (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
@@ -445,7 +445,7 @@ export function ArticulosPage() {
                   className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
                 >
                   <span className="min-w-0">{nombre}</span>
-                  <span className="shrink-0 text-[10px]">✕</span>
+                  <span className="shrink-0 text-[10px]" aria-hidden="true">x</span>
                 </button>
               ))}
             </div>
@@ -464,18 +464,27 @@ export function ArticulosPage() {
                   className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
                 >
                   <span className="min-w-0 truncate">{t.nombre}</span>
-                  <span className="shrink-0 text-[10px]">✕</span>
+                  <span className="shrink-0 text-[10px]" aria-hidden="true">x</span>
                 </button>
               ))}
             </div>
           )}
-          <button
-            type="button"
-            onClick={limpiarFiltros}
-            className="ml-auto shrink-0 whitespace-nowrap text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
-          >
-            Limpiar ✕
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+            <span className="whitespace-nowrap text-[11px] text-amber-800/80">
+              <strong className="font-semibold text-amber-900">{kpis.totalArticulos}</strong>{' '}
+              {kpis.totalArticulos === 1 ? 'art.' : 'arts.'}
+              <span className="mx-1 text-amber-400">?</span>
+              <strong className="font-semibold text-amber-900">{kpis.totalPrendas}</strong>{' '}
+              {kpis.totalPrendas === 1 ? 'prenda' : 'prendas'}
+            </span>
+            <button
+              type="button"
+              onClick={limpiarFiltros}
+              className="whitespace-nowrap text-[11px] font-medium text-amber-700 hover:text-amber-900 hover:underline"
+            >
+              Limpiar
+            </button>
+          </div>
         </div>
       )}
 
@@ -491,22 +500,8 @@ export function ArticulosPage() {
         </button>
       </div>
 
-      {mostrarKpis && (
+            {mostrarKpis && (
       <>
-        {hayFiltros && (
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs leading-relaxed text-amber-900">
-            <span>
-              Análisis de{' '}
-              <strong className="font-semibold">{kpis.totalArticulos}</strong>{' '}
-              {kpis.totalArticulos === 1 ? 'artículo filtrado' : 'artículos filtrados'}
-            </span>
-            <span className="text-amber-400">·</span>
-            <span>
-              <strong className="font-semibold">{kpis.totalPrendas}</strong>{' '}
-              {kpis.totalPrendas === 1 ? 'prenda' : 'prendas'}
-            </span>
-          </div>
-        )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="min-w-0 rounded-xl border border-stone-200 bg-white p-3 shadow-sm sm:p-3.5">
           <div className="text-[11px] font-medium leading-tight text-stone-500 sm:text-xs">

@@ -914,14 +914,14 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                                   {tela.colorNombre}
                                 </span>
                                 <div className="flex items-center gap-1 bg-stone-100/80 rounded-lg p-0.5 border border-stone-200">
-                                  <button
+                                                                    <button
                                     type="button"
-                                    disabled={tela.rollosUsados <= 0.5}
-                                    onClick={() => updateTelaRollos(tela.id, tela.rollosUsados - 0.5)}
+                                    disabled={tela.rollosUsados <= 0}
+                                    onClick={() => updateTelaRollos(tela.id, Math.max(0, redondearRollos(tela.rollosUsados - 0.5)))}
                                     className="h-7 w-7 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
-                                    title="Usar medio rollo menos"
+                                    title="Restar 0,5 rollo"
                                   >
-                                    −
+                                    ?
                                   </button>
                                   <input
                                     type="text"
@@ -953,20 +953,20 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                                         delete next[tela.id]
                                         return next
                                       })
-                                      if (!tela.rollosUsados || tela.rollosUsados < 0.5) {
-                                        updateTelaRollos(tela.id, 0.5)
+                                      if (!tela.rollosUsados || tela.rollosUsados < 0) {
+                                        updateTelaRollos(tela.id, 0)
                                       } else if (tela.rollosUsados > tela.rollosDisponibles) {
                                         updateTelaRollos(tela.id, tela.rollosDisponibles)
                                       }
                                     }}
-                                    title={`Rollos a usar (podés usar medios). Máx. ${formatRollos(tela.rollosDisponibles)} disponibles`}
+                                    title={`Rollos a usar (decimales libres). M?x. ${formatRollos(tela.rollosDisponibles)} disponibles`}
                                   />
-                                  <button
+                                                                    <button
                                     type="button"
                                     disabled={tela.rollosUsados >= tela.rollosDisponibles}
-                                    onClick={() => updateTelaRollos(tela.id, tela.rollosUsados + 0.5)}
+                                    onClick={() => updateTelaRollos(tela.id, Math.min(tela.rollosDisponibles, redondearRollos(tela.rollosUsados + 0.5)))}
                                     className="h-7 w-7 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
-                                    title="Usar medio rollo más"
+                                    title="Sumar 0,5 rollo"
                                   >
                                     +
                                   </button>

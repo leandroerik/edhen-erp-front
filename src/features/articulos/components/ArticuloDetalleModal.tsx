@@ -358,27 +358,43 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
           </div>
 
           {/* 3. Detalle de Telas usadas con chips de colores */}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                Telas consumidas
+          <details className="group rounded-xl border border-stone-200 bg-white">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-stone-400 transition-transform group-open:rotate-90" aria-hidden="true">&gt;</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                  Telas consumidas
+                </span>
+                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-500">
+                  {telas.length}
+                </span>
+              </div>
+              <span className="shrink-0 text-[11px] text-stone-500">
+                <strong className="font-semibold text-stone-900"><Money value={costoTelaTotal} /></strong>
+                <span className="text-stone-400"> ? </span>
+                {formatARS(costoTelaPorPrenda)}/prenda
               </span>
-              <span className="text-xs text-stone-500">
-                {telas.length} {telas.length === 1 ? 'ítem' : 'ítems'} ·{' '}
-                <strong className="text-stone-900"><Money value={costoTelaTotal} /></strong>
+            </summary>
+            <div className="border-t border-stone-200 p-3">
+            <div className="mb-2 flex items-center justify-between sm:hidden">
+              <span className="text-[11px] text-stone-500">
+                {telas.length} {telas.length === 1 ? 'tela' : 'telas'}
+              </span>
+              <span className="text-[11px] text-stone-500">
+                Total: <strong className="text-stone-900"><Money value={costoTelaTotal} /></strong>
               </span>
             </div>
             {/* Mobile: lista compacta de telas */}
             <div className="space-y-2 sm:hidden">
               {telas.length === 0 ? (
-                <div className="rounded-lg border border-stone-200 bg-white p-3 text-center text-xs text-stone-400">
+                <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-center text-xs text-stone-400">
                   Sin telas asignadas.
                 </div>
               ) : (
                 telas.map((t, idx) => (
                   <div
                     key={idx}
-                    className="rounded-lg border border-stone-200 bg-white p-2.5 text-xs"
+                    className="rounded-lg border border-stone-200 bg-stone-50 p-2.5 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -403,7 +419,7 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
                         </div>
                         <div className="text-[10px] text-stone-500">
                           {Number(t.cantidadUsar || 0).toFixed(1)}{' '}
-                          {t.unidad === 'METRO' ? 'm' : 'kg'} · {formatRollos(t.rollosUsados)} rollos
+                          {t.unidad === 'METRO' ? 'm' : 'kg'} ? {formatRollos(t.rollosUsados)} rollos
                         </div>
                       </div>
                     </div>
@@ -412,7 +428,7 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
               )}
             </div>
 
-            <div className="hidden overflow-x-auto rounded-xl border border-stone-200 sm:block">
+            <div className="hidden overflow-x-auto rounded-lg border border-stone-200 sm:block">
               <table className="w-full min-w-[560px] divide-y divide-stone-200">
                 <thead className="bg-stone-50">
                   <tr>
@@ -471,7 +487,8 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
                 </tbody>
               </table>
             </div>
-          </div>
+            </div>
+          </details>
 
           {/* 4. Detalle de Avíos e Insumos */}
           {avios.length > 0 && (

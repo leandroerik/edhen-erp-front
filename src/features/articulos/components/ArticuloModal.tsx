@@ -695,13 +695,14 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                 mostrarDescripcion ? '' : 'hidden sm:block'
               }`}
             >
-              <label className={labelCls}>Descripción (opcional)</label>
-              <input
-                className={inputCls}
+              <label className={labelCls}>Descripci?n (opcional)</label>
+              <textarea
+                className={`${inputCls} min-h-[38px] resize-y py-1.5`}
+                rows={2}
                 value={descripcion}
                 onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => setDescripcion(e.target.value)}
-                placeholder="Ej. Manga corta, cuello mao"
+                placeholder="Ej: manga corta, cuello mao, tela doble..."
               />
             </div>
             <div className="order-2 sm:order-none">
@@ -1108,14 +1109,14 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                               </div>
 
                               <div className="flex items-center gap-1 bg-stone-100/80 rounded-lg p-0.5 border border-stone-200">
-                                <button
+                                                                <button
                                   type="button"
-                                  disabled={tela.rollosUsados <= 0.5}
-                                  onClick={() => updateRollosUsar(tela.id, tela.rollosUsados - 0.5)}
+                                  disabled={tela.rollosUsados <= 0}
+                                  onClick={() => updateRollosUsar(tela.id, Math.max(0, redondearRollos(tela.rollosUsados - 0.5)))}
                                   className="h-6 w-6 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
-                                  title="Usar medio rollo menos"
+                                  title="Restar 0,5 rollo"
                                 >
-                                  −
+                                  ?
                                 </button>
                                 <input
                                   type="text"
@@ -1147,27 +1148,20 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                                       delete next[tela.id]
                                       return next
                                     })
-                                    if (!tela.rollosUsar || tela.rollosUsar <= 0) {
-                                      // Restaurar lo consumido: 0,5 para telas nuevas y
-                                      // la fracción guardada (ej. 0,25) si viene de una capa.
-                                      const guardado =
-                                        tela.rollosGuardados > 0 ? tela.rollosGuardados : 0.5
-                                      updateRollosUsar(
-                                        tela.id,
-                                        Math.min(guardado, tela.disponibleRollos || guardado),
-                                      )
+                                    if (!tela.rollosUsar || tela.rollosUsar < 0) {
+                                      updateRollosUsar(tela.id, 0)
                                     } else if (tela.rollosUsar > tela.disponibleRollos) {
                                       updateRollosUsar(tela.id, tela.disponibleRollos)
                                     }
                                   }}
-                                  title={`Rollos a consumir (podés usar medios). Máximo disponible: ${formatRollos(tela.disponibleRollos)}`}
+                                  title={`Rollos a consumir (decimales libres). M?x. disponible: ${formatRollos(tela.disponibleRollos)}`}
                                 />
-                                <button
+                                                                <button
                                   type="button"
                                   disabled={tela.compraCodigo !== 'CUSTOM' && tela.rollosUsados >= tela.disponibleRollos}
-                                  onClick={() => updateRollosUsar(tela.id, tela.rollosUsados + 0.5)}
+                                  onClick={() => updateRollosUsar(tela.id, Math.min(tela.disponibleRollos, redondearRollos(tela.rollosUsados + 0.5)))}
                                   className="h-6 w-6 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
-                                  title="Usar medio rollo más"
+                                  title="Sumar 0,5 rollo"
                                 >
                                   +
                                 </button>
