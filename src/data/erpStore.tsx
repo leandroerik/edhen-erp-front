@@ -134,7 +134,7 @@ interface ErpStore {
   addArticulo: (articulo: Articulo) => void
   updateArticulo: (articulo: Articulo) => void
   deleteArticulo: (articuloId: string) => void
-  saveEncimada: (encimada: Encimada) => void
+  saveEncimada: (encimada: Encimada) => Promise<boolean>
   deleteEncimada: (encimadaId: string) => void
   addCorte: (corte: Corte) => void
   updateCorte: (corte: Corte) => void
@@ -1093,13 +1093,13 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
     if (datos.proveedores) setProveedores(datos.proveedores)
   }
 
-  const saveEncimada = (encimada: Encimada) => {
+  const saveEncimada = (encimada: Encimada): Promise<boolean> => {
     setEncimadas((prev) =>
       prev.some((e) => e.id === encimada.id)
         ? prev.map((e) => (e.id === encimada.id ? encimada : e))
         : [encimada, ...prev],
     )
-    postGasAction('guardarEncimada', encimada)
+    const envio = postGasAction('guardarEncimada', encimada)
 
     // Los artículos que se generan/actualizan desde la encimada también se
     // persisten en Sheets; si no, al sincronizar desaparecen o quedan con
@@ -1152,6 +1152,8 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
         return actualizado
       }),
     )
+
+    return envio
   }
 
   const deleteEncimada = (encimadaId: string) => {

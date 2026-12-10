@@ -4,7 +4,6 @@ import { ConfirmModal } from '../../../shared/components/ConfirmModal'
 import {
   getGasUrl,
   setGasUrl,
-  resetGasUrl,
   testGasConnection,
   type ConnectionTestResult,
   DEFAULT_GAS_URL,
@@ -62,7 +61,9 @@ export function AjustesPage() {
   }
 
   const handleRestablecer = () => {
-    resetGasUrl()
+    // Guardamos la URL por defecto en este navegador para que tenga prioridad
+    // sobre un VITE_API_URL viejo o incorrecto del build.
+    setGasUrl(DEFAULT_GAS_URL)
     setUrl(DEFAULT_GAS_URL)
     setGuardadoMsg(true)
     setTimeout(() => setGuardadoMsg(false), 3000)

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Money } from '../../../shared/components/Money'
 import { mockColores, mockModelos } from '../../../data/mock'
@@ -25,7 +25,7 @@ interface Props {
   idSugerido?: string
   codigoSugerido: string
   onClose: () => void
-  onSave: (encimada: Encimada) => void
+  onSave: (encimada: Encimada) => void | Promise<boolean | void>
 }
 
 interface CapaFila {
@@ -117,6 +117,9 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
   const [rollosEdit, setRollosEdit] = useState<Record<string, string>>({})
   const [selectedRolloKey, setSelectedRolloKey] = useState('')
   const [actualizandoPrecios, setActualizandoPrecios] = useState(false)
+  const idRef = useRef(encimada?.id ?? idSugerido ?? uid('enc'))
+  const [guardando, setGuardando] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const [items, setItems] = useState<EncimadaItem[]>(() => {
     if (encimada?.items && encimada.items.length > 0) {
@@ -495,8 +498,8 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
     })
   }
 
-  const handleSave = () => {
-    if (!puedeGuardar) return
+  const handleSave = async () => {
+    if (!puedeGuardar || guardando) return
 
     const cargas: CargaCapas[] = cargasValidas.map((f, idx) => {
       const color = mockColores.find(
@@ -518,18 +521,32 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
     })
 
     const itemsNumerados: EncimadaItem[] = itemsValidos.map((it, idx) => ({ ...it, id: `ei-${idx + 1}` }))
-    onSave({
-      id: encimada?.id ?? idSugerido ?? uid('enc'),
-      codigo: codigo.trim() || codigoSugerido,
-      fecha,
-      estado,
-      largoCapa,
-      items: itemsNumerados,
-      cargas,
-      telasUsadas,
-      notas: notas.trim() || undefined,
-    })
-    onClose()
+    setSaveError(null)
+    setGuardando(true)
+    try {
+      const resultado = await onSave({
+        id: idRef.current,
+        codigo: codigo.trim() || codigoSugerido,
+        fecha,
+        estado,
+        largoCapa,
+        items: itemsNumerados,
+        cargas,
+        telasUsadas,
+        notas: notas.trim() || undefined,
+      })
+      if (resultado === false) {
+        setSaveError(
+          'Se guardó en este navegador, pero Google Sheets no confirmó el guardado. Revisá la conexión (URL del Web App) en Ajustes.',
+        )
+        return
+      }
+      onClose()
+    } catch (err: any) {
+      setSaveError(`No se pudo guardar: ${err?.message || err}`)
+    } finally {
+      setGuardando(false)
+    }
   }
 
   return (
@@ -1023,6 +1040,12 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
           </datalist>
         </div>
 
+        {saveError && (
+          <div className="mx-4 mt-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+            {saveError}
+          </div>
+        )}
+
         {/* Pie con totales y botones */}
         <div className="flex flex-col items-stretch justify-between gap-3 border-t border-stone-200 bg-white px-4 py-3 sm:flex-row sm:items-center">
           <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
@@ -1044,10 +1067,10 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
             </Button>
             <Button
               className="flex-1 sm:flex-none"
-              disabled={!puedeGuardar}
+              disabled={!puedeGuardar || guardando}
               onClick={handleSave}
             >
-              Guardar
+              {guardando ? 'Guardando…' : 'Guardar'}
             </Button>
           </div>
         </div>

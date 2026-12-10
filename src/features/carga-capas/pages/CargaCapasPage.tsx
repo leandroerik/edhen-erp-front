@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { TelaTag } from '../../../shared/components/TelaTag'
 import { formatDate } from '../../../utils/format'
 import { siguienteCodigo, siguienteId } from '../../../utils/codigos'
-import { ordenarPorFechaYCodigoDesc } from '../../../utils/orden'
+import { ordenarPorCodigoDesc } from '../../../utils/orden'
 import { telasUnicas } from '../../../utils/telas'
 import { useErpStore } from '../../../data/erpStore'
 import type { Encimada } from '../../../types'
@@ -43,9 +43,9 @@ export function CargaCapasPage() {
     encimadas.map((e) => e.id),
   )
 
-  // Más nuevas primero
+  // Código más alto primero (ENC-0036, ENC-0035, ...)
   const encimadasOrdenadas = useMemo(
-    () => ordenarPorFechaYCodigoDesc(encimadas, (e) => e.fecha, (e) => e.codigo),
+    () => ordenarPorCodigoDesc(encimadas, (e) => e.codigo),
     [encimadas],
   )
 

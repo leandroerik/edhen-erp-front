@@ -46,6 +46,9 @@ npm run lint           # always fails today, see below
   (batched via `postGasBatch` where available); failures only log. "Sincronizar Sheets" pulls
   `?action=bootstrap` and **overwrites** local state — it never pushes. Manual sync also accepts
   empty arrays, so syncing can clear an entity that is empty in Sheets.
+- `refrescarComprasDesdeSheets()` pulls only `compras` from Sheets (refresh prices/metrajes without
+  a full sync); `sincronizarPreciosEncimada()` pushes recalculated prices/metrajes back onto the
+  source `Encimada` via `guardarEncimada`.
 - `src/api/client.ts` (axios) is unused dead code. All HTTP is `fetch` in `gasClient.ts`; do not
   add calls to `client.ts`. Writes POST JSON with `Content-Type: text/plain;charset=utf-8` on
   purpose to skip the CORS preflight — keep that convention for new GAS calls.
@@ -64,9 +67,10 @@ npm run lint           # always fails today, see below
   `formatARS` for money and `fechaISO`/`toISODate` for dates. Shared TS types live in
   `src/types/index.ts`.
 - Shared helpers live in `src/utils/` (`format`, `stock`, `codigos`, `orden`, `talleres`, `telas`,
-  `colores`). `features/pagos/pagos.utils.ts` derives payment balances/estados;
-  `features/articulos/stockRollos.ts` builds roll options and falls back to `mockStock` when there
-  are no compras.
+  `colores`, `export`). `utils/export.ts` powers CSV downloads; `features/articulos/exportArticulosPos.ts`
+  and `features/resumen/exportStockPos.ts` build POS-import CSVs. `features/pagos/pagos.utils.ts`
+  derives payment balances/estados; `features/articulos/stockRollos.ts` builds roll options and
+  falls back to `mockStock` when there are no compras.
 
 ## Google Sheets backend (manual deploy)
 

@@ -123,7 +123,10 @@ export async function fetchGasBootstrap() {
  */
 export async function postGasAction(action: string, payload: any): Promise<boolean> {
   const url = getGasUrl()
-  if (!url) return false
+  if (!url) {
+    console.error(`[GAS] No hay URL configurada; no se envió "${action}".`)
+    return false
+  }
 
   try {
     const res = await fetch(url, {
@@ -134,11 +137,26 @@ export async function postGasAction(action: string, payload: any): Promise<boole
       },
       body: JSON.stringify({ action, payload }),
     })
-    if (!res.ok) return false
-    const json = await res.json()
-    return !!json.success
+    if (!res.ok) {
+      console.error(
+        `[GAS] "${action}" respondió HTTP ${res.status} ${res.statusText}. Revisá la URL del Web App en Ajustes.`,
+      )
+      return false
+    }
+    const json = await res.json().catch(() => null)
+    if (!json) {
+      console.error(
+        `[GAS] "${action}" devolvió una respuesta no-JSON (posible CORS o URL incorrecta).`,
+      )
+      return false
+    }
+    if (!json.success) {
+      console.error(`[GAS] "${action}" falló: ${json.error || 'sin detalle del servidor'}`)
+      return false
+    }
+    return true
   } catch (err) {
-    console.error('Error enviando a Google Sheets:', err)
+    console.error(`[GAS] Error de red enviando "${action}":`, err)
     return false
   }
 }
