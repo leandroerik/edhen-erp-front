@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Money } from '../../../shared/components/Money'
 import { Pagination } from '../../../shared/components/Pagination'
+import { formatARS } from '../../../utils/format'
 import { formatCantidad, formatRollos, getStockInfo } from '../../../utils/stock'
 import { stockDesdeCompras, usosStockDesdeDatos } from '../../../data/mock'
 import { useErpStore } from '../../../data/erpStore'
@@ -33,6 +34,15 @@ const KPI_IDS = [
   'dolar',
 ] as const
 type KpiId = (typeof KPI_IDS)[number]
+
+function normalizarNombreTela(nombre?: string): string {
+  return (nombre || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+}
 
 function esPantallaMobile() {
   try {
@@ -78,32 +88,6 @@ function OcultarKpiButton({
       ✕
     </button>
   )
-}
-
-// Generador de curvas Bezier suaves (smooth cardinal spline)
-function generarCurvaSuave(puntos: Array<{ x: number; y: number }>): string {
-  if (puntos.length === 0) return ''
-  if (puntos.length === 1) return `M ${puntos[0].x} ${puntos[0].y}`
-  if (puntos.length === 2) {
-    return `M ${puntos[0].x} ${puntos[0].y} L ${puntos[1].x} ${puntos[1].y}`
-  }
-
-  let d = `M ${puntos[0].x} ${puntos[0].y}`
-  for (let i = 0; i < puntos.length - 1; i++) {
-    const p0 = puntos[i === 0 ? 0 : i - 1]
-    const p1 = puntos[i]
-    const p2 = puntos[i + 1]
-    const p3 = puntos[i + 2] || p2
-
-    const tension = 0.2
-    const cp1x = p1.x + (p2.x - p0.x) * tension
-    const cp1y = p1.y + (p2.y - p0.y) * tension
-    const cp2x = p2.x - (p3.x - p1.x) * tension
-    const cp2y = p2.y - (p3.y - p1.y) * tension
-
-    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
-  }
-  return d
 }
 
 export function ResumenPage() {
@@ -423,130 +407,227 @@ export function ResumenPage() {
   const stockPaginado = stockFiltrado.slice(indiceStock, indiceStock + filasStock)
 
   // -------------------------------------------------------------
-  // ANÁLISIS POR TELA: VENTA, GANANCIA Y COSTO (Curvas suaves)
+  // ANÁLISIS POR TELA COMPRADA: GASTO EN TELA, VENTA Y GANANCIA
   // -------------------------------------------------------------
   const telasAnalisis = useMemo(() => {
-    const mapa = new Map<string, { telaNombre: string; costo: number; venta: number; ganancia: number }>()
+    const mapa = new Map<
+      string,
+      {
+        key: string
+        telaNombre: string
+        gastoTela: number
+        comprasCount: number
+        rollosComprados: number
+        venta: number
+        ganancia: number
+        prendasCount: number
+        articulosIds: Set<string>
+      }
+    >()
+    const keyPorCompraCodigo = new Map<string, string>()
+    const keyPorStockKey = new Map<string, string>()
 
     for (const compra of compras) {
-      const actual = mapa.get(compra.telaNombre) || {
-        telaNombre: compra.telaNombre,
-        costo: 0,
+      const nombreLimpio = (compra.telaNombre || '').trim()
+      const key = normalizarNombreTela(nombreLimpio)
+      if (!key) continue
+
+      const lotes = compra.lotes || []
+      const subtotalLotes = lotes.reduce((acc, l) => acc + (Number(l.subtotal) || 0), 0)
+      const gastoCompra =
+        Number(compra.total) || subtotalLotes + (Number(compra.flete) || 0)
+      const rollosCompra = lotes.reduce((acc, l) => acc + (Number(l.rollos) || 0), 0)
+
+      const actual = mapa.get(key) || {
+        key,
+        telaNombre: nombreLimpio,
+        gastoTela: 0,
+        comprasCount: 0,
+        rollosComprados: 0,
         venta: 0,
         ganancia: 0,
+        prendasCount: 0,
+        articulosIds: new Set<string>(),
       }
-      actual.costo += Number(compra.total) || 0
-      mapa.set(compra.telaNombre, actual)
+      actual.gastoTela += gastoCompra
+      actual.comprasCount += 1
+      actual.rollosComprados += rollosCompra
+      mapa.set(key, actual)
+
+      const codigoNorm = (compra.codigo || '').trim().toLowerCase()
+      if (codigoNorm) {
+        keyPorCompraCodigo.set(codigoNorm, key)
+        for (const lote of lotes) {
+          keyPorStockKey.set(`${codigoNorm}-${String(lote.id || '').trim().toLowerCase()}`, key)
+        }
+      }
     }
 
-    for (const art of articulos) {
-      const prendas = Number(art.cantidadPrendas) || 0
-      const ventaArt = (Number(art.precioVenta) || 0) * prendas
-      const gananciaArt = Number(art.gananciaTotal) || (Number(art.gananciaUnitaria || 0) * prendas)
+    const keysCompradas = Array.from(mapa.keys())
+    if (keysCompradas.length === 0) return []
 
-      for (const t of art.telas || []) {
-        const actual = mapa.get(t.telaNombre) || {
-          telaNombre: t.telaNombre,
-          costo: 0,
-          venta: 0,
-          ganancia: 0,
+    const encimadasPorId = new Map(encimadas.map((e) => [e.id, e]))
+
+    const resolverClavesCompradas = (t: {
+      compraCodigo?: string
+      stockKey?: string
+      telaNombre?: string
+    }): string[] => {
+      const compraCodigo = (t.compraCodigo || '').trim().toLowerCase()
+      if (compraCodigo && compraCodigo !== 'custom') {
+        const encontrada = keyPorCompraCodigo.get(compraCodigo)
+        if (encontrada) return [encontrada]
+      }
+
+      const stockKey = (t.stockKey || '').trim().toLowerCase()
+      if (stockKey) {
+        const porStock = keyPorStockKey.get(stockKey)
+        if (porStock) return [porStock]
+
+        const prefijoCodigo = Array.from(keyPorCompraCodigo.keys()).find((cod) =>
+          stockKey.startsWith(`${cod}-`),
+        )
+        if (prefijoCodigo) {
+          const encontrada = keyPorCompraCodigo.get(prefijoCodigo)
+          if (encontrada) return [encontrada]
         }
-        const fraccion = 1 / Math.max(1, art.telas.length)
-        actual.venta += ventaArt * fraccion
-        actual.ganancia += gananciaArt * fraccion
-        mapa.set(t.telaNombre, actual)
+      }
+
+      const nombreDesdeStock = stockKey.startsWith('stk-') ? stockKey.slice(4) : ''
+      const candidatos = [
+        normalizarNombreTela(t.telaNombre),
+        normalizarNombreTela(nombreDesdeStock),
+      ].filter(Boolean)
+
+      for (const candidato of candidatos) {
+        if (mapa.has(candidato)) return [candidato]
+      }
+
+      for (const candidato of candidatos) {
+        const prefijos = keysCompradas.filter(
+          (k) => k.startsWith(`${candidato} `) || candidato.startsWith(`${k} `),
+        )
+        if (prefijos.length > 0) return prefijos
+      }
+
+      return []
+    }
+
+    for (const art of productosResumen) {
+      let telas: Array<{
+        compraCodigo?: string
+        stockKey?: string
+        telaNombre?: string
+        costoUsado?: number
+      }> = art.telas || []
+
+      if (telas.length === 0 && art.encimadaId) {
+        const enc = encimadasPorId.get(art.encimadaId)
+        if (enc?.telasUsadas && enc.telasUsadas.length > 0) {
+          telas = enc.telasUsadas
+        } else if (enc?.cargas && enc.cargas.length > 0) {
+          telas = enc.cargas.map((c) => ({ telaNombre: c.telaNombre }))
+        }
+      }
+
+      if (telas.length === 0) continue
+
+      const ventaArt = art.precioVenta * art.cantidad
+      const gananciaArt = art.gananciaTotal
+      const totalCostoTelasArt = telas.reduce((acc, t) => acc + (Number(t.costoUsado) || 0), 0)
+
+      for (const t of telas) {
+        const destinos = resolverClavesCompradas(t)
+        if (destinos.length === 0) continue
+
+        const fraccion =
+          totalCostoTelasArt > 0
+            ? (Number(t.costoUsado) || 0) / totalCostoTelasArt
+            : 1 / telas.length
+
+        const costoDestinos = destinos.reduce(
+          (acc, k) => acc + (mapa.get(k)?.gastoTela || 0),
+          0,
+        )
+
+        for (const key of destinos) {
+          const destino = mapa.get(key)
+          if (!destino) continue
+          const pesoDestino =
+            destinos.length === 1
+              ? 1
+              : costoDestinos > 0
+                ? destino.gastoTela / costoDestinos
+                : 1 / destinos.length
+          destino.venta += ventaArt * fraccion * pesoDestino
+          destino.ganancia += gananciaArt * fraccion * pesoDestino
+          destino.prendasCount += art.cantidad * fraccion * pesoDestino
+          destino.articulosIds.add(art.id)
+        }
       }
     }
 
     return Array.from(mapa.values())
-      .filter((t) => t.costo > 0 || t.venta > 0)
-      .sort((a, b) => b.ganancia - a.ganancia)
-  }, [compras, articulos])
+      .map((t) => ({
+        key: t.key,
+        telaNombre: t.telaNombre,
+        gastoTela: t.gastoTela,
+        comprasCount: t.comprasCount,
+        rollosComprados: t.rollosComprados,
+        venta: t.venta,
+        ganancia: t.ganancia,
+        prendasCount: Math.round(t.prendasCount),
+        articulosCount: t.articulosIds.size,
+      }))
+      .sort((a, b) => b.ganancia - a.ganancia || b.venta - a.venta || b.gastoTela - a.gastoTela)
+  }, [compras, encimadas, productosResumen])
 
-  // Dimensiones del gráfico profesional
+  const [telaAnalisisFiltro, setTelaAnalisisFiltro] = useState<string | null>(null)
+  const [hoverTelaKey, setHoverTelaKey] = useState<string | null>(null)
+
+  const telasMostradas = useMemo(() => {
+    if (!telaAnalisisFiltro) return telasAnalisis
+    const filtradas = telasAnalisis.filter((t) => t.key === telaAnalisisFiltro)
+    return filtradas.length > 0 ? filtradas : telasAnalisis
+  }, [telasAnalisis, telaAnalisisFiltro])
+
+  const resumenFiltroTela = useMemo(
+    () =>
+      telasMostradas.reduce(
+        (acc, t) => ({
+          gastoTela: acc.gastoTela + t.gastoTela,
+          comprasCount: acc.comprasCount + t.comprasCount,
+          rollosComprados: acc.rollosComprados + t.rollosComprados,
+          venta: acc.venta + t.venta,
+          ganancia: acc.ganancia + t.ganancia,
+          articulosCount: acc.articulosCount + t.articulosCount,
+          prendasCount: acc.prendasCount + t.prendasCount,
+        }),
+        {
+          gastoTela: 0,
+          comprasCount: 0,
+          rollosComprados: 0,
+          venta: 0,
+          ganancia: 0,
+          articulosCount: 0,
+          prendasCount: 0,
+        },
+      ),
+    [telasMostradas],
+  )
+
   const maxGrafico = useMemo(() => {
     let max = 1000
-    for (const t of telasAnalisis) {
-      max = Math.max(max, t.costo, t.venta, t.ganancia)
+    for (const t of telasMostradas) {
+      max = Math.max(max, t.gastoTela, t.venta, Math.max(0, t.ganancia))
     }
-    return max * 1.2
-  }, [telasAnalisis])
+    return max * 1.15
+  }, [telasMostradas])
 
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null)
-  const [pinnedIndices, setPinnedIndices] = useState<number[]>([])
-
-  const togglePin = (idx: number) => {
-    setPinnedIndices((prev) =>
-      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
-    )
-  }
-
-  const chartRef = useRef<HTMLDivElement>(null)
-  const [chartWidth, setChartWidth] = useState(840)
-
-  const esAngosto = chartWidth < 480
-  const svgWidth = chartWidth
-  const svgHeight = esAngosto ? 210 : 280
-  const padLeft = esAngosto ? 58 : 85
-  const padRight = esAngosto ? 14 : 45
-  const padTop = esAngosto ? 22 : 30
-  const padBottom = esAngosto ? 26 : 65
-  const chartW = svgWidth - padLeft - padRight
-  const chartH = svgHeight - padTop - padBottom
-
-  const puntosTelas = useMemo(() => {
-    const total = telasAnalisis.length
-    if (total === 0) return []
-
-    return telasAnalisis.map((item, idx) => {
-      const x = total > 1 ? padLeft + (idx / (total - 1)) * chartW : padLeft + chartW / 2
-      const yCosto = padTop + chartH - (item.costo / (maxGrafico || 1)) * chartH
-      const yVenta = padTop + chartH - (item.venta / (maxGrafico || 1)) * chartH
-      const yGanancia = padTop + chartH - (item.ganancia / (maxGrafico || 1)) * chartH
-
-      return {
-        ...item,
-        x,
-        yCosto,
-        yVenta,
-        yGanancia,
-      }
-    })
-  }, [telasAnalisis, maxGrafico, chartW, chartH])
-
-  useEffect(() => {
-    const el = chartRef.current
-    if (!el) return
-    const actualizar = () => {
-      const ancho = el.clientWidth
-      if (ancho > 0) setChartWidth(Math.max(300, Math.round(ancho)))
-    }
-    actualizar()
-    const observer = new ResizeObserver(actualizar)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [puntosTelas.length])
-
-  const curvaVenta = useMemo(
-    () => generarCurvaSuave(puntosTelas.map((p) => ({ x: p.x, y: p.yVenta }))),
-    [puntosTelas],
+  const telaHover = useMemo(
+    () => (hoverTelaKey ? telasMostradas.find((t) => t.key === hoverTelaKey) ?? null : null),
+    [hoverTelaKey, telasMostradas],
   )
-  const curvaGanancia = useMemo(
-    () => generarCurvaSuave(puntosTelas.map((p) => ({ x: p.x, y: p.yGanancia }))),
-    [puntosTelas],
-  )
-  const curvaCosto = useMemo(
-    () => generarCurvaSuave(puntosTelas.map((p) => ({ x: p.x, y: p.yCosto }))),
-    [puntosTelas],
-  )
-
-  const areaGanancia = useMemo(() => {
-    if (puntosTelas.length === 0) return ''
-    const baseLine = padTop + chartH
-    const firstX = puntosTelas[0].x
-    const lastX = puntosTelas[puntosTelas.length - 1].x
-    return `${curvaGanancia} L ${lastX} ${baseLine} L ${firstX} ${baseLine} Z`
-  }, [curvaGanancia, puntosTelas, chartH])
 
   return (
     <div className="space-y-6">
@@ -1199,322 +1280,372 @@ export function ResumenPage() {
         </div>
       </div>
 
-      {/* Gráfico: rentabilidad por tela */}
+      {/* Gráfico: rentabilidad por tela comprada */}
       <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-3 border-b border-stone-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-stone-900">
-              Rentabilidad por tela
+              Rentabilidad por tela comprada
             </h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Curvas de venta, costo y ganancia neta estimada por tipo de tela.
+              Filtrá por tela para ver cuánto se gastó en compras y cuánto se ganó con sus productos.
             </p>
           </div>
 
           {/* Leyenda */}
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <div className="flex items-center gap-1.5">
-              <span className="inline-block h-2 w-3 rounded-full bg-emerald-600" />
+              <span className="inline-block h-2.5 w-3 rounded-sm bg-emerald-600" />
               <span className="font-medium text-stone-700">Ganancia</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="inline-block h-2 w-3 rounded-full bg-stone-600" />
-              <span className="text-stone-500">Venta proyectada</span>
+              <span className="inline-block h-2.5 w-3 rounded-sm bg-stone-600" />
+              <span className="text-stone-600">Venta</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="inline-block h-2 w-3 rounded-full border border-dashed border-amber-600 bg-amber-50" />
-              <span className="text-stone-500">Costo / Inversión</span>
+              <span className="inline-block h-2.5 w-3 rounded-sm bg-amber-600" />
+              <span className="text-stone-600">Gastado en tela</span>
             </div>
           </div>
         </div>
 
-        {puntosTelas.length === 0 ? (
-          <div className="py-16 text-center text-sm text-stone-400">
-            No hay compras o artículos registrados para trazar las curvas.
+        {telasAnalisis.length === 0 ? (
+          <div className="py-12 text-center text-sm text-stone-400">
+            No hay telas compradas registradas para analizar.
           </div>
         ) : (
-          <div className="mt-4">
-            <div ref={chartRef} className="w-full">
-              <svg
-                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                className="h-auto w-full select-none overflow-visible"
+          <div className="mt-4 space-y-4">
+            {/* Filtro por tela comprada */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTelaAnalisisFiltro(null)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  !telaAnalisisFiltro
+                    ? 'bg-amber-700 text-white'
+                    : 'border border-stone-300 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900'
+                }`}
               >
-                <defs>
-                  {/* Degradé suave para el área bajo la ganancia */}
-                  <linearGradient id="edhenAreaGanancia" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#059669" stopOpacity="0.16" />
-                    <stop offset="85%" stopColor="#059669" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-
-                {/* Ejes y líneas de fondo tenues */}
-                {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
-                  const y = padTop + chartH - pct * chartH
-                  const valor = Math.round(pct * maxGrafico)
-                  return (
-                    <g key={pct}>
-                      <line
-                        x1={padLeft}
-                        y1={y}
-                        x2={svgWidth - padRight}
-                        y2={y}
-                        stroke="#f5f5f4"
-                        strokeWidth="1"
-                      />
-                      <text
-                        x={padLeft - 12}
-                        y={y + 3.5}
-                        textAnchor="end"
-                        className="text-[11px] fill-stone-400 font-mono"
-                      >
-                        ${valor >= 1000000 ? `${(valor / 1000000).toFixed(1)}M` : valor >= 1000 ? `${(valor / 1000).toFixed(0)}k` : valor}
-                      </text>
-                    </g>
-                  )
-                })}
-
-                {/* Área sombreada de ganancia */}
-                <path d={areaGanancia} fill="url(#edhenAreaGanancia)" />
-
-                {/* Curva 1: Venta (Gris carbón / Stone 700) */}
-                <path
-                  d={curvaVenta}
-                  fill="none"
-                  stroke="#44403c"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-
-                {/* Curva 2: Costo / Inversión (Ámbar / Trazo discontinuo fino) */}
-                <path
-                  d={curvaCosto}
-                  fill="none"
-                  stroke="#d97706"
-                  strokeWidth="2"
-                  strokeDasharray="5 4"
-                  strokeLinecap="round"
-                />
-
-                {/* Curva 3: Ganancia (Verde Esmeralda sólido destacado) */}
-                <path
-                  d={curvaGanancia}
-                  fill="none"
-                  stroke="#059669"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
-
-                {/* Nodos y etiquetas de telas */}
-                {puntosTelas.map((p, idx) => {
-                  const isHovered = hoverIndex === idx
-                  const isPinned = pinnedIndices.includes(idx)
-                  const isActive = isHovered || isPinned
-                  return (
-                    <g
-                      key={p.telaNombre}
-                      className="cursor-pointer"
-                      onClick={() => togglePin(idx)}
-                      onMouseEnter={() => setHoverIndex(idx)}
-                      onMouseLeave={() => setHoverIndex(null)}
-                    >
-                      {/* Zona invisible más amplia para hacer click/hover fácil en celular */}
-                      <rect
-                        x={p.x - 22}
-                        y={padTop}
-                        width={44}
-                        height={chartH + 20}
-                        fill="transparent"
-                      />
-
-                      {/* Línea vertical indicadora */}
-                      {isActive && (
-                        <line
-                          x1={p.x}
-                          y1={padTop}
-                          x2={p.x}
-                          y2={padTop + chartH}
-                          stroke={isPinned ? '#b45309' : '#059669'}
-                          strokeWidth={isPinned ? '1.8' : '1.2'}
-                          strokeDasharray="3 3"
-                        />
-                      )}
-
-                      {/* Nodo Venta */}
-                      <circle
-                        cx={p.x}
-                        cy={p.yVenta}
-                        r={isActive ? 4 : 2.5}
-                        fill="#44403c"
-                        stroke="#ffffff"
-                        strokeWidth="1.5"
-                      />
-
-                      {/* Nodo Costo */}
-                      <circle
-                        cx={p.x}
-                        cy={p.yCosto}
-                        r={isActive ? 4 : 2.5}
-                        fill="#d97706"
-                        stroke="#ffffff"
-                        strokeWidth="1.5"
-                      />
-
-                      {/* Nodo Ganancia (destacado) */}
-                      <circle
-                        cx={p.x}
-                        cy={p.yGanancia}
-                        r={isPinned ? 7 : isActive ? 5.5 : 4}
-                        fill={isPinned ? '#b45309' : '#059669'}
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                      />
-
-                      {/* Pin indicador circular sobre el nodo si está fijado */}
-                      {isPinned && (
-                        <circle
-                          cx={p.x}
-                          cy={p.yGanancia}
-                          r={10}
-                          fill="none"
-                          stroke="#b45309"
-                          strokeWidth="1.5"
-                          opacity="0.6"
-                        />
-                      )}
-
-                      {/* Tooltip flotante superior directo en el gráfico al hacer hover */}
-                      {isHovered && (
-                        <g transform={`translate(${p.x}, ${Math.max(20, p.yGanancia - 12)})`}>
-                          <rect
-                            x={-45}
-                            y={-18}
-                            width={90}
-                            height={20}
-                            rx={4}
-                            fill="#1c1917"
-                            opacity="0.9"
-                          />
-                          <text
-                            x={0}
-                            y={-4}
-                            textAnchor="middle"
-                            fill="#ffffff"
-                            className="text-[10px] font-semibold"
-                          >
-                            {p.telaNombre}
-                          </text>
-                        </g>
-                      )}
-                    </g>
-                  )
-                })}
-              </svg>
+                Todas ({telasAnalisis.length})
+              </button>
+              {telasAnalisis.map((t) => {
+                const activa = telaAnalisisFiltro === t.key
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setTelaAnalisisFiltro(activa ? null : t.key)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                      activa
+                        ? 'bg-amber-700 text-white'
+                        : 'border border-stone-300 bg-white text-stone-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900'
+                    }`}
+                  >
+                    {t.telaNombre}
+                  </button>
+                )
+              })}
             </div>
 
-            {/* Fichas fijadas / comparativas y hover inferior */}
-            <div className="mt-2 border-t border-stone-100 pt-3 space-y-2">
-              {/* Barra de ayuda / limpiar */}
-              <div className="flex items-center justify-between text-[11px] text-stone-500">
-                <span>
-                  {pinnedIndices.length > 0 ? (
-                    <>
-                      <strong>{pinnedIndices.length}</strong> {pinnedIndices.length === 1 ? 'tela fijada' : 'telas fijadas para comparar'}:
-                    </>
-                  ) : (
-                    hoverIndex !== null && puntosTelas[hoverIndex] ? (
-                      <>Detalle de la tela seleccionada:</>
-                    ) : (
-                      <>Tocá cualquier punto para <strong>fijar y comparar</strong> varias telas a la vez.</>
-                    )
-                  )}
-                </span>
-                {pinnedIndices.length > 0 && (
-                  <button
-                    onClick={() => setPinnedIndices([])}
-                    className="text-stone-500 hover:text-stone-800 hover:underline font-medium"
-                  >
-                    Desmarcar todas ✕
-                  </button>
-                )}
+            {/* Totales directos del filtro activo */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-amber-800">
+                  Gastado en tela
+                </div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-amber-950">
+                  <Money value={resumenFiltroTela.gastoTela} />
+                </div>
+                <div className="mt-0.5 text-[11px] text-amber-800/80">
+                  {resumenFiltroTela.comprasCount}{' '}
+                  {resumenFiltroTela.comprasCount === 1 ? 'compra' : 'compras'} ·{' '}
+                  {formatRollos(resumenFiltroTela.rollosComprados)} rollos
+                </div>
               </div>
 
-              {/* Lista de telas fijadas (para comparar) */}
-              {pinnedIndices.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {pinnedIndices.map((idx) => {
-                    const item = puntosTelas[idx]
-                    if (!item) return null
-                    return (
-                      <div
-                        key={item.telaNombre}
-                        className="flex flex-col justify-between rounded-md border border-amber-300 bg-amber-50/50 p-2.5 text-xs shadow-2xs relative"
-                      >
-                        <div className="flex items-center justify-between pb-1.5 border-b border-amber-200/60">
-                          <span className="font-bold text-stone-900 uppercase">
-                            {item.telaNombre}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-900">
-                              #{idx + 1}
-                            </span>
-                            <button
-                              onClick={() => togglePin(idx)}
-                              className="text-stone-400 hover:text-stone-700 font-bold ml-1"
-                              title="Quitar comparación"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                        <div className="mt-2 grid grid-cols-3 gap-1 text-[11px]">
-                          <div>
-                            <div className="text-[10px] text-stone-400">Venta</div>
-                            <strong className="text-stone-800"><Money value={item.venta} /></strong>
-                          </div>
-                          <div>
-                            <div className="text-[10px] text-stone-400">Costo</div>
-                            <strong className="text-amber-900"><Money value={item.costo} /></strong>
-                          </div>
-                          <div>
-                            <div className="text-[10px] text-stone-400">Ganancia</div>
-                            <strong className="text-emerald-700 font-bold"><Money value={item.ganancia} /></strong>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+              <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-stone-500">
+                  Venta proyectada
                 </div>
-              ) : hoverIndex !== null && puntosTelas[hoverIndex] ? (
-                /* Ficha temporal de Hover si no hay fijadas */
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-stone-50 px-3.5 py-2 text-xs border border-stone-200">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-stone-900 uppercase">
-                      {puntosTelas[hoverIndex].telaNombre}
-                    </span>
-                    <span className="rounded bg-stone-200/70 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
-                      #{hoverIndex + 1} en ganancia
-                    </span>
-                    <span className="text-[10px] text-amber-800 font-medium">
-                      (Hacé click para fijar)
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-5">
-                    <span className="text-stone-600">
-                      Venta: <strong className="text-stone-900"><Money value={puntosTelas[hoverIndex].venta} /></strong>
-                    </span>
-                    <span className="text-stone-600">
-                      Costo: <strong className="text-amber-800"><Money value={puntosTelas[hoverIndex].costo} /></strong>
-                    </span>
-                    <span className="text-stone-600">
-                      Ganancia neta:{' '}
-                      <strong className="text-emerald-700 font-bold">
-                        <Money value={puntosTelas[hoverIndex].ganancia} />
-                      </strong>
-                    </span>
-                  </div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-stone-900">
+                  <Money value={resumenFiltroTela.venta} />
                 </div>
-              ) : null}
+                <div className="mt-0.5 text-[11px] text-stone-500">
+                  {resumenFiltroTela.articulosCount}{' '}
+                  {resumenFiltroTela.articulosCount === 1 ? 'producto' : 'productos'} ·{' '}
+                  {resumenFiltroTela.prendasCount.toLocaleString('es-AR')} prendas
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-emerald-800">
+                  Ganancia neta
+                </div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-emerald-900">
+                  <Money value={resumenFiltroTela.ganancia} />
+                </div>
+                <div className="mt-0.5 text-[11px] text-emerald-700">
+                  {resumenFiltroTela.gastoTela > 0
+                    ? `Retorno sobre compra: ${((resumenFiltroTela.ganancia / resumenFiltroTela.gastoTela) * 100).toFixed(0)}%`
+                    : 'Sin compras registradas'}
+                </div>
+              </div>
             </div>
+
+            {/* Gráfico SVG de columnas por tela comprada */}
+            {(() => {
+              const esUnica = telasMostradas.length === 1
+              const padLeft = 64
+              const padRight = 20
+              const padTop = 28
+              const padBottom = esUnica ? 36 : 62
+              const chartH = 190
+              const svgHeight = padTop + chartH + padBottom
+              const groupW = 76
+              const svgWidth = esUnica
+                ? 560
+                : Math.max(660, padLeft + padRight + telasMostradas.length * groupW)
+              const chartW = svgWidth - padLeft - padRight
+
+              const formatoEje = (v: number) => {
+                if (v >= 1000000) return `$${(v / 1000000).toFixed(1)}M`
+                if (v >= 1000) return `$${(v / 1000).toFixed(0)}k`
+                return `$${Math.round(v)}`
+              }
+
+              if (esUnica) {
+                const unica = telasMostradas[0]
+                const columnas = [
+                  { label: 'Gastado en tela', valor: unica.gastoTela, color: '#d97706' },
+                  { label: 'Venta', valor: unica.venta, color: '#57534e' },
+                  { label: 'Ganancia', valor: unica.ganancia, color: '#059669' },
+                ]
+                const slotW = chartW / columnas.length
+                const barW = 54
+
+                return (
+                  <div className="rounded-lg border border-stone-200 bg-stone-50/40 p-3">
+                    <svg
+                      viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                      className="mx-auto h-auto w-full max-w-2xl select-none"
+                    >
+                      {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
+                        const y = padTop + chartH - pct * chartH
+                        const valor = Math.round(pct * maxGrafico)
+                        return (
+                          <g key={pct}>
+                            <line
+                              x1={padLeft}
+                              y1={y}
+                              x2={svgWidth - padRight}
+                              y2={y}
+                              stroke={pct === 0 ? '#d6d3d1' : '#e7e5e4'}
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={padLeft - 10}
+                              y={y + 3.5}
+                              textAnchor="end"
+                              className="fill-stone-400 font-mono text-[11px]"
+                            >
+                              {formatoEje(valor)}
+                            </text>
+                          </g>
+                        )
+                      })}
+
+                      {columnas.map((col, idx) => {
+                        const cx = padLeft + idx * slotW + slotW / 2
+                        const positivo = Math.max(0, col.valor)
+                        const h = maxGrafico > 0 ? (positivo / maxGrafico) * chartH : 0
+                        const barH = positivo > 0 ? Math.max(4, h) : 0
+                        const y = padTop + chartH - barH
+
+                        return (
+                          <g key={col.label}>
+                            <rect
+                              x={cx - barW / 2}
+                              y={y}
+                              width={barW}
+                              height={barH}
+                              rx={6}
+                              fill={col.color}
+                            />
+                            <text
+                              x={cx}
+                              y={y - 7}
+                              textAnchor="middle"
+                              className="fill-stone-800 text-[11px] font-bold"
+                            >
+                              {formatARS(col.valor)}
+                            </text>
+                            <text
+                              x={cx}
+                              y={padTop + chartH + 20}
+                              textAnchor="middle"
+                              className="fill-stone-700 text-xs font-medium"
+                            >
+                              {col.label}
+                            </text>
+                          </g>
+                        )
+                      })}
+                    </svg>
+                  </div>
+                )
+              }
+
+              const barW = 14
+              const barGap = 3
+              const groupBarsW = barW * 3 + barGap * 2
+
+              return (
+                <div className="space-y-2">
+                  <div className="overflow-x-auto rounded-lg border border-stone-200 bg-stone-50/40 p-3">
+                    <svg
+                      viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                      style={{ minWidth: `${svgWidth}px` }}
+                      className="h-auto w-full select-none"
+                    >
+                      {[0, 0.25, 0.5, 0.75, 1].map((pct) => {
+                        const y = padTop + chartH - pct * chartH
+                        const valor = Math.round(pct * maxGrafico)
+                        return (
+                          <g key={pct}>
+                            <line
+                              x1={padLeft}
+                              y1={y}
+                              x2={svgWidth - padRight}
+                              y2={y}
+                              stroke={pct === 0 ? '#d6d3d1' : '#e7e5e4'}
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={padLeft - 10}
+                              y={y + 3.5}
+                              textAnchor="end"
+                              className="fill-stone-400 font-mono text-[11px]"
+                            >
+                              {formatoEje(valor)}
+                            </text>
+                          </g>
+                        )
+                      })}
+
+                      {telasMostradas.map((t, idx) => {
+                        const cx =
+                          padLeft +
+                          (idx + 0.5) * (chartW / telasMostradas.length)
+                        const startX = cx - groupBarsW / 2
+                        const isHovered = hoverTelaKey === t.key
+                        const vals = [
+                          { valor: t.gastoTela, color: '#d97706' },
+                          { valor: t.venta, color: '#57534e' },
+                          { valor: t.ganancia, color: '#059669' },
+                        ]
+                        const nombreCorto =
+                          t.telaNombre.length > 13
+                            ? `${t.telaNombre.slice(0, 12)}…`
+                            : t.telaNombre
+
+                        return (
+                          <g
+                            key={t.key}
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoverTelaKey(t.key)}
+                            onMouseLeave={() => setHoverTelaKey(null)}
+                            onClick={() => setTelaAnalisisFiltro(t.key)}
+                          >
+                            <title>
+                              {`${t.telaNombre} — Gastado: ${formatARS(t.gastoTela)} | Venta: ${formatARS(t.venta)} | Ganancia: ${formatARS(t.ganancia)}`}
+                            </title>
+
+                            <rect
+                              x={cx - groupW / 2 + 2}
+                              y={padTop - 4}
+                              width={groupW - 4}
+                              height={chartH + 8}
+                              rx={6}
+                              fill={isHovered ? '#fef3c7' : 'transparent'}
+                              opacity={isHovered ? 0.55 : 0}
+                            />
+
+                            {vals.map((v, bIdx) => {
+                              const positivo = Math.max(0, v.valor)
+                              const h = maxGrafico > 0 ? (positivo / maxGrafico) * chartH : 0
+                              const barH = positivo > 0 ? Math.max(3, h) : 0
+                              const bx = startX + bIdx * (barW + barGap)
+                              const by = padTop + chartH - barH
+                              return (
+                                <rect
+                                  key={bIdx}
+                                  x={bx}
+                                  y={by}
+                                  width={barW}
+                                  height={barH}
+                                  rx={3}
+                                  fill={v.color}
+                                />
+                              )
+                            })}
+
+                            <text
+                              x={cx}
+                              y={padTop + chartH + 14}
+                              textAnchor="end"
+                              transform={`rotate(-28 ${cx} ${padTop + chartH + 14})`}
+                              className={`text-[11px] font-medium ${
+                                isHovered ? 'fill-amber-900 font-semibold' : 'fill-stone-600'
+                              }`}
+                            >
+                              {nombreCorto}
+                            </text>
+                          </g>
+                        )
+                      })}
+                    </svg>
+                  </div>
+
+                  {/* Detalle rápido al pasar el mouse o indicación */}
+                  {telaHover ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-stone-900">{telaHover.telaNombre}</span>
+                        <span className="text-[11px] text-stone-500">
+                          {telaHover.articulosCount}{' '}
+                          {telaHover.articulosCount === 1 ? 'producto' : 'productos'} ·{' '}
+                          {telaHover.prendasCount.toLocaleString('es-AR')} u.
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span className="text-stone-600">
+                          Gastado:{' '}
+                          <strong className="text-amber-900">
+                            <Money value={telaHover.gastoTela} />
+                          </strong>
+                        </span>
+                        <span className="text-stone-600">
+                          Venta:{' '}
+                          <strong className="text-stone-900">
+                            <Money value={telaHover.venta} />
+                          </strong>
+                        </span>
+                        <span className="text-stone-600">
+                          Ganancia:{' '}
+                          <strong className="text-emerald-800">
+                            <Money value={telaHover.ganancia} />
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-stone-500">
+                      Tocá una tela en el gráfico o en los botones de arriba para ver su detalle completo.
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
           </div>
         )}
       </div>
