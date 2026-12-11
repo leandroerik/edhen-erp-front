@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Money } from '../../../shared/components/Money'
 import { formatDate } from '../../../utils/format'
 import type { Encimada } from '../../../types'
+import { compartirResumenEncimada } from '../resumenEncimada'
 
 interface Props {
   encimada: Encimada
@@ -50,6 +52,32 @@ function calcularPorcentajesPonderados(cantidades: number[]): number[] {
 }
 
 export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Props) {
+  const [compartiendo, setCompartiendo] = useState(false)
+  const [aviso, setAviso] = useState<{ texto: string; tono: 'ok' | 'error' } | null>(null)
+  const [mostrarCapas, setMostrarCapas] = useState(false)
+
+  // El aviso se oculta solo a los pocos segundos para no tapar el contador de capas.
+  useEffect(() => {
+    if (!aviso) return
+    const timer = setTimeout(() => setAviso(null), 3500)
+    return () => clearTimeout(timer)
+  }, [aviso])
+
+  const handleCompartir = async () => {
+    if (compartiendo) return
+    setCompartiendo(true)
+    setAviso(null)
+    try {
+      const resultado = await compartirResumenEncimada(encimada)
+      if (resultado === 'compartido') setAviso({ texto: 'Resumen compartido', tono: 'ok' })
+      else if (resultado === 'descargado') setAviso({ texto: 'Imagen descargada', tono: 'ok' })
+    } catch {
+      setAviso({ texto: 'No se pudo generar la imagen', tono: 'error' })
+    } finally {
+      setCompartiendo(false)
+    }
+  }
+
   const itemsValidos = encimada.items.filter(
     (item) => item.modeloNombre.trim() && item.cantidad > 0,
   )
@@ -128,49 +156,6 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
 
         {/* Cuerpo */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          {/* Capas por color */}
-          <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3.5 py-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-stone-700">
-                Capas por color
-              </span>
-              <span className="text-[11px] text-stone-500">{capasTotales} capas</span>
-            </div>
-            <table className="w-full divide-y divide-stone-200">
-              <thead className="bg-white">
-                <tr>
-                  <th className={`${th} text-left`}>Color</th>
-                  <th className={thRight}>Capas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {colores.length === 0 ? (
-                  <tr>
-                    <td colSpan={2} className="px-3 py-4 text-center text-xs text-stone-400">
-                      Sin capas cargadas.
-                    </td>
-                  </tr>
-                ) : (
-                  colores.map((color) => (
-                    <tr key={color.key}>
-                      <td className={td}>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full border border-stone-300 ${
-                              COLOR_SWATCH[color.nombre] ?? 'bg-stone-200'
-                            }`}
-                          />
-                          {color.nombre}
-                        </div>
-                      </td>
-                      <td className={tdRight}>{color.capas}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
           {/* Prendas por modelo y color */}
           <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-3.5 py-2.5">
@@ -310,21 +295,96 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
               </table>
             </div>
           </div>
+
+          {/* Capas por color (desplegable) */}
+          <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+            <button
+              type="button"
+              onClick={() => setMostrarCapas((prev) => !prev)}
+              className={`flex w-full items-center justify-between gap-2 bg-stone-50 px-3.5 py-2.5 text-left ${
+                mostrarCapas ? 'border-b border-stone-200' : ''
+              }`}
+              aria-expanded={mostrarCapas}
+            >
+              <span className="text-xs font-semibold uppercase tracking-wide text-stone-700">
+                Capas por color
+              </span>
+              <span className="flex items-center gap-2 text-[11px] text-stone-500">
+                {capasTotales} capas
+                <span className={`transition-transform ${mostrarCapas ? 'rotate-180' : ''}`}>▾</span>
+              </span>
+            </button>
+            {mostrarCapas && (
+              <table className="w-full divide-y divide-stone-200">
+                <thead className="bg-white">
+                  <tr>
+                    <th className={`${th} text-left`}>Color</th>
+                    <th className={thRight}>Capas</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {colores.length === 0 ? (
+                    <tr>
+                      <td colSpan={2} className="px-3 py-4 text-center text-xs text-stone-400">
+                        Sin capas cargadas.
+                      </td>
+                    </tr>
+                  ) : (
+                    colores.map((color) => (
+                      <tr key={color.key}>
+                        <td className={td}>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`h-2.5 w-2.5 shrink-0 rounded-full border border-stone-300 ${
+                                COLOR_SWATCH[color.nombre] ?? 'bg-stone-200'
+                              }`}
+                            />
+                            {color.nombre}
+                          </div>
+                        </td>
+                        <td className={tdRight}>{color.capas}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
 
         {/* Pie */}
         <div className="flex flex-col gap-2 border-t border-stone-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="order-2 text-center text-[11px] text-stone-500 sm:order-1 sm:text-left">
-            {capasTotales} capas
+          <div className="order-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[11px] text-stone-500 sm:order-1 sm:justify-start sm:text-left">
+            <span>{capasTotales} capas</span>
+            {aviso && (
+              <span
+                role="status"
+                className={
+                  aviso.tono === 'error'
+                    ? 'font-medium text-red-700'
+                    : 'font-medium text-emerald-700'
+                }
+              >
+                {aviso.texto}
+              </span>
+            )}
           </div>
-          <div className="order-1 flex gap-2">
-            <Button variant="danger" className="flex-1 sm:flex-none" onClick={onDelete}>
+          <div className="order-1 flex flex-wrap gap-2">
+            <Button variant="danger" className="min-w-[88px] flex-1 sm:flex-none" onClick={onDelete}>
               Eliminar
             </Button>
-            <Button variant="secondary" className="flex-1 sm:flex-none" onClick={onClose}>
+            <Button
+              variant="secondary"
+              className="min-w-[88px] flex-1 sm:flex-none"
+              onClick={handleCompartir}
+              disabled={compartiendo}
+            >
+              {compartiendo ? 'Generando…' : 'Compartir'}
+            </Button>
+            <Button variant="secondary" className="min-w-[88px] flex-1 sm:flex-none" onClick={onClose}>
               Cerrar
             </Button>
-            <Button className="flex-1 sm:flex-none" onClick={onEdit}>
+            <Button className="min-w-[88px] flex-1 sm:flex-none" onClick={onEdit}>
               Editar
             </Button>
           </div>

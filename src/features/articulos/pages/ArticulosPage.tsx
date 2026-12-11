@@ -473,7 +473,7 @@ export function ArticulosPage() {
             <span className="whitespace-nowrap text-[11px] text-amber-800/80">
               <strong className="font-semibold text-amber-900">{kpis.totalArticulos}</strong>{' '}
               {kpis.totalArticulos === 1 ? 'art.' : 'arts.'}
-              <span className="mx-1 text-amber-400">?</span>
+              <span className="mx-1 text-amber-400">·</span>
               <strong className="font-semibold text-amber-900">{kpis.totalPrendas}</strong>{' '}
               {kpis.totalPrendas === 1 ? 'prenda' : 'prendas'}
             </span>

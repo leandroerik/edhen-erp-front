@@ -371,7 +371,7 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
               </div>
               <span className="shrink-0 text-[11px] text-stone-500">
                 <strong className="font-semibold text-stone-900"><Money value={costoTelaTotal} /></strong>
-                <span className="text-stone-400"> ? </span>
+                <span className="text-stone-400"> · </span>
                 {formatARS(costoTelaPorPrenda)}/prenda
               </span>
             </summary>

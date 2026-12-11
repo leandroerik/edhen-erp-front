@@ -695,7 +695,7 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                 mostrarDescripcion ? '' : 'hidden sm:block'
               }`}
             >
-              <label className={labelCls}>Descripci?n (opcional)</label>
+              <label className={labelCls}>Descripción (opcional)</label>
               <textarea
                 className={`${inputCls} min-h-[38px] resize-y py-1.5`}
                 rows={2}
@@ -1116,7 +1116,7 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                                   className="h-6 w-6 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
                                   title="Restar 0,5 rollo"
                                 >
-                                  ?
+                                  −
                                 </button>
                                 <input
                                   type="text"
@@ -1154,7 +1154,7 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                                       updateRollosUsar(tela.id, tela.disponibleRollos)
                                     }
                                   }}
-                                  title={`Rollos a consumir (decimales libres). M?x. disponible: ${formatRollos(tela.disponibleRollos)}`}
+                                  title={`Rollos a consumir (decimales libres). Máx. disponible: ${formatRollos(tela.disponibleRollos)}`}
                                 />
                                                                 <button
                                   type="button"

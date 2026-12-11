@@ -936,7 +936,7 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                                     className="h-7 w-7 flex items-center justify-center rounded bg-white text-stone-700 font-bold hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs text-xs"
                                     title="Restar 0,5 rollo"
                                   >
-                                    ?
+                                    −
                                   </button>
                                   <input
                                     type="text"
@@ -974,7 +974,7 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
                                         updateTelaRollos(tela.id, tela.rollosDisponibles)
                                       }
                                     }}
-                                    title={`Rollos a usar (decimales libres). M?x. ${formatRollos(tela.rollosDisponibles)} disponibles`}
+                                    title={`Rollos a usar (decimales libres). Máx. ${formatRollos(tela.rollosDisponibles)} disponibles`}
                                   />
                                                                     <button
                                     type="button"

@@ -20,6 +20,10 @@ npm run lint           # always fails today, see below
 - `npm run lint` fails before linting (exit 2): `eslint.config.js:15` passes
   `reactHooks.configs['recommended-latest']` (legacy array-style `plugins`) into ESLint 10 flat
   config. Verify changes with `npx tsc -b`; fixing lint is a separate change.
+- `tsconfig.app.json` is strict beyond default: `noUnusedLocals`, `noUnusedParameters`, and
+  `verbatimModuleSyntax` are on, so unused imports/params fail the build and type-only imports
+  must use `import type` (or inline `type`) — the codebase follows this. No path aliases; imports
+  are relative and may keep the `.tsx` extension (e.g. `./App.tsx`).
 - There is no test runner, test script, or test file. CI uses Node 22.
 - Push to `main` deploys via `.github/workflows/deploy.yml` (`npm ci` + `npm run build` with the
   `VITE_API_URL` repo variable, copies `index.html` to `404.html`, deploys Pages). `npm run deploy`
@@ -73,7 +77,9 @@ npm run lint           # always fails today, see below
   `colores`, `export`). `utils/export.ts` powers CSV downloads; `features/articulos/exportArticulosPos.ts`
   and `features/resumen/exportStockPos.ts` build POS-import CSVs. `features/pagos/pagos.utils.ts`
   derives payment balances/estados; `features/articulos/stockRollos.ts` builds roll options and
-  falls back to `mockStock` when there are no compras.
+  falls back to `mockStock` when there are no compras. `features/carga-capas/resumenEncimada.ts`
+  draws the encimada summary to a PNG via `<canvas>` for the share/download button
+  (Web Share API, falling back to a download).
 
 ## Google Sheets backend (manual deploy)
 
