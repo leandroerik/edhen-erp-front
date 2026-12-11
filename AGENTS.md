@@ -37,9 +37,10 @@ npm run lint           # always fails today, see below
   `ErpStoreProvider`. `src/App.tsx` routes `/resumen`, `/rollos`, `/articulos`, `/carga-capas`,
   `/cortes`, `/talleres`, `/pagos`, `/ajustes`; `/`, `/stock`, and unknown paths redirect to
   `/resumen`.
-- `ArticulosPage` accepts deep links `/articulos?articulo=<id|codigo>` (used from Resumen).
-  Its search and tela/taller filters are client-side; the metrics summary/cards are derived from
-  the filtered list, not stored.
+- Deep links open detail modals via query params: `/articulos?articulo=<id|codigo>`,
+  `/carga-capas?encimada=<id|codigo>` (carga-capas = Encimadas), `/talleres?taller=<id|nombre>`,
+  and `/pagos?corte=<corteId>` (used from Resumen). `ArticulosPage` search/tela/taller filters
+  are client-side; its metric cards derive from the filtered list, not stored.
 - Feature code lives in `src/features/<dominio>/{pages,components}`; reusable UI in
   `src/shared/{layout,components}`. There is no features barrel or shared API layer beyond
   `gasClient.ts`.
@@ -50,9 +51,9 @@ npm run lint           # always fails today, see below
   (batched via `postGasBatch` where available); failures only log. "Sincronizar Sheets" pulls
   `?action=bootstrap` and **overwrites** local state — it never pushes. Manual sync also accepts
   empty arrays, so syncing can clear an entity that is empty in Sheets.
-- `refrescarComprasDesdeSheets()` pulls only `compras` from Sheets (refresh prices/metrajes without
-  a full sync); `sincronizarPreciosEncimada()` pushes recalculated prices/metrajes back onto the
-  source `Encimada` via `guardarEncimada`.
+- `refrescarComprasDesdeSheets()` fetches bootstrap but applies only `compras` (no-op when Sheets
+  returns none), for refreshing prices/metrajes without a full sync; `sincronizarPreciosEncimada()`
+  pushes recalculated prices/metrajes back onto the source `Encimada` via `guardarEncimada`.
 - `src/api/client.ts` (axios) is unused dead code. All HTTP is `fetch` in `gasClient.ts`; do not
   add calls to `client.ts`. Writes POST JSON with `Content-Type: text/plain;charset=utf-8` on
   purpose to skip the CORS preflight — keep that convention for new GAS calls.
@@ -97,8 +98,8 @@ npm run lint           # always fails today, see below
 - Nested objects are persisted as `<field>_json` columns and parsed back on read; IDs are
   stringified so strict `===` comparisons work. `upsertFila` appends missing columns, but keep
   `inicializarHojas()` and the seed script in sync so fresh sheets have the expected schema.
-- `CargarDatosReales.gs` and `src/data/datosReales.ts` are seed/import data for
-  `2026-TEXTIL.xlsx`, not runtime data. `datosReales.ts` is not imported anywhere.
+- `CargarDatosReales.gs` and `src/data/datosReales.ts` are seed/import data for the tracked
+  root `2026-TEXTIL.xlsx` workbook, not runtime data. `datosReales.ts` is not imported anywhere.
 
 ## Non-obvious behavior to preserve
 
