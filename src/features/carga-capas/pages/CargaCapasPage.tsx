@@ -36,7 +36,7 @@ export function CargaCapasPage() {
   const [editing, setEditing] = useState<Encimada | null>(null)
   const [telasSeleccionadas, setTelasSeleccionadas] = useState<string[]>([])
   const [pagina, setPagina] = useState(1)
-  const [filasPorPagina, setFilasPorPagina] = useState(10)
+  const filasPorPagina = 10
   const nextCodigo = siguienteCodigo(
     'ENC',
     encimadas.map((e) => e.codigo),
@@ -92,6 +92,11 @@ export function CargaCapasPage() {
     const inicio = (paginaActual - 1) * filasPorPagina
     return encimadasFiltradas.slice(inicio, inicio + filasPorPagina)
   }, [encimadasFiltradas, paginaActual, filasPorPagina])
+
+  const cambiarPagina = (nuevaPagina: number) => {
+    setPagina(nuevaPagina)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   useEffect(() => {
     if (!encimadaParam) return
@@ -202,7 +207,7 @@ export function CargaCapasPage() {
               >
                 <div className="flex items-center justify-between border-b border-stone-100 pb-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="shrink-0 font-semibold text-stone-900">{encimada.codigo}</span>
+                    <span className="shrink-0 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-xs font-bold text-amber-900">{encimada.codigo}</span>
                     <span className="shrink-0 text-xs text-stone-500">
                       {formatDate(encimada.fecha)}
                     </span>
@@ -301,7 +306,7 @@ export function CargaCapasPage() {
                   >
                     <td className="px-4 py-2.5">
                       <div className="flex items-baseline gap-2 whitespace-nowrap">
-                        <span className="text-sm font-medium text-stone-900">{encimada.codigo}</span>
+                        <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-xs font-bold text-amber-900">{encimada.codigo}</span>
                         <span className="text-xs text-stone-500">{formatDate(encimada.fecha)}</span>
                       </div>
                     </td>
@@ -382,12 +387,7 @@ export function CargaCapasPage() {
           page={paginaActual}
           pageSize={filasPorPagina}
           totalItems={encimadasFiltradas.length}
-          onPageChange={setPagina}
-          onPageSizeChange={(size) => {
-            setFilasPorPagina(size)
-            setPagina(1)
-          }}
-          pageSizeOptions={[10, 20, 50]}
+          onPageChange={cambiarPagina}
           itemLabel="encimadas"
         />
       </div>

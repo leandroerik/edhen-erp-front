@@ -108,7 +108,9 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
         <div className="flex items-start justify-between gap-2 border-b border-stone-200 px-4 py-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-stone-900">{encimada.codigo}</h2>
+              <h2 className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-sm font-bold text-amber-900">
+                {encimada.codigo}
+              </h2>
               <span className="text-xs text-stone-500">{formatDate(encimada.fecha)}</span>
               <span
                 className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
