@@ -552,7 +552,7 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
     setAvios((prev) => [
       ...prev,
       {
-        id: `av-${prev.length + 1}`,
+        id: `av-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         nombre: '',
         monto: 0,
         porPrenda: true,
@@ -1285,38 +1285,92 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                 {avios.length === 0 ? (
                   <p className="text-xs text-stone-400 italic">Sin avíos cargados.</p>
                 ) : (
-                  avios.map((av) => (
-                    <div key={av.id} className="flex items-center gap-2">
-                      <input
-                        className={inputCls}
-                        value={av.nombre}
-                        onFocus={(e) => e.currentTarget.select()}
-                        onChange={(e) => updateAvio(av.id, { nombre: e.target.value })}
-                        placeholder="Insumo (ej. Botones)"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        className={numberInputCls}
-                        value={av.monto || ''}
-                        onFocus={(e) => e.currentTarget.select()}
-                        onChange={(e) => updateAvio(av.id, { monto: Number(e.target.value) || 0 })}
-                        placeholder="$"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeAvio(av.id)}
-                        className="text-xs text-stone-400 hover:text-red-600 px-1"
-                        title="Quitar"
+                  avios.map((av) => {
+                    const esTotal = !av.porPrenda
+                    const montoNum = Number(av.monto) || 0
+                    return (
+                      <div
+                        key={av.id}
+                        className="rounded-md border border-stone-200/80 bg-stone-50/50 p-2"
                       >
-                        ✕
-                      </button>
-                    </div>
-                  ))
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            className={`${inputCls} min-w-0 flex-1`}
+                            value={av.nombre}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => updateAvio(av.id, { nombre: e.target.value })}
+                            placeholder="Insumo (ej. Elástico, botones)"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            className={`${numberInputCls} shrink-0`}
+                            value={av.monto || ''}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) =>
+                              updateAvio(av.id, { monto: Number(e.target.value) || 0 })
+                            }
+                            placeholder="$"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeAvio(av.id)}
+                            className="shrink-0 px-1 text-xs text-stone-400 hover:text-red-600"
+                            title="Quitar"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                          <label className="inline-flex cursor-pointer select-none items-center gap-1.5 text-stone-600">
+                            <input
+                              type="checkbox"
+                              className="h-3.5 w-3.5 rounded border-stone-300 accent-amber-600"
+                              checked={esTotal}
+                              onChange={(e) =>
+                                updateAvio(av.id, { porPrenda: !e.target.checked })
+                              }
+                            />
+                            <span className={esTotal ? 'font-medium text-amber-800' : ''}>
+                              Es monto total
+                            </span>
+                          </label>
+                          <span className="tabular-nums text-stone-500">
+                            {esTotal ? (
+                              cantPrendas > 0 && montoNum > 0 ? (
+                                <>
+                                  <Money value={montoNum / cantPrendas} /> / prenda
+                                </>
+                              ) : (
+                                'Total del lote'
+                              )
+                            ) : cantPrendas > 0 && montoNum > 0 ? (
+                              <>
+                                Total: <Money value={montoNum * cantPrendas} />
+                              </>
+                            ) : (
+                              'Por prenda'
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    )
+                  })
                 )}
-                {aviosPorPrenda > 0 && (
-                  <div className="pt-1 text-right text-xs text-stone-500">
-                    Subtotal avíos: <strong className="text-stone-800"><Money value={aviosPorPrenda} /></strong> / prenda
+                {(aviosPorPrenda > 0 || aviosTotales > 0) && (
+                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 pt-1 text-xs text-stone-500">
+                    <span>
+                      Por prenda:{' '}
+                      <strong className="text-stone-800">
+                        <Money value={aviosPorPrenda} />
+                      </strong>
+                    </span>
+                    <span>
+                      Total avíos:{' '}
+                      <strong className="text-stone-800">
+                        <Money value={aviosTotales} />
+                      </strong>
+                    </span>
                   </div>
                 )}
               </div>

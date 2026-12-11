@@ -496,19 +496,21 @@ function articuloDesdeItem(
       ...a,
       porPrenda: true,
     }))
-  const aviosPorPrenda = avios.reduce((a, av) => a + (av.porPrenda ? av.monto : 0), 0)
-  const aviosTotales = avios.reduce((a, av) => a + (!av.porPrenda ? av.monto : 0), 0)
+  const aviosPorPrendaDirectos = avios.reduce(
+    (a, av) => a + (av.porPrenda !== false ? Number(av.monto) || 0 : 0),
+    0,
+  )
+  const aviosTotalesFijos = avios.reduce(
+    (a, av) => a + (av.porPrenda === false ? Number(av.monto) || 0 : 0),
+    0,
+  )
+  const aviosTotales = aviosTotalesFijos + aviosPorPrendaDirectos * cantidadPrendas
+  const aviosPorPrenda =
+    aviosPorPrendaDirectos +
+    (cantidadPrendas > 0 ? Math.round((aviosTotalesFijos / cantidadPrendas) * 100) / 100 : 0)
   const manoObra = existente?.manoObra ?? manoObraModelo(modelo)
-  const costoUnitario =
-    costoTelaPorPrenda +
-    manoObra +
-    aviosPorPrenda +
-    (cantidadPrendas > 0 ? aviosTotales / cantidadPrendas : 0)
-  const costoTotalProduccion =
-    costoTelaTotalUsado +
-    manoObra * cantidadPrendas +
-    aviosPorPrenda * cantidadPrendas +
-    aviosTotales
+  const costoUnitario = costoTelaPorPrenda + manoObra + aviosPorPrenda
+  const costoTotalProduccion = costoTelaTotalUsado + manoObra * cantidadPrendas + aviosTotales
   const margenGanancia = existente?.margenGanancia ?? 100
   const precioSugerido = costoUnitario * (1 + margenGanancia / 100)
   const precioVenta = existente?.precioVenta ?? modelo?.precioVenta ?? precioSugerido
