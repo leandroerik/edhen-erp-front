@@ -30,7 +30,12 @@ export function ConfirmModal({
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex h-[100dvh] w-full max-w-md flex-col bg-white shadow-2xl sm:h-auto sm:max-h-[92vh] sm:rounded-xl">
         {/* Cabecera */}
         <div className="flex items-start justify-between gap-2 border-b border-stone-200 px-4 py-3 sm:px-6 sm:py-4">

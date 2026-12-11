@@ -635,7 +635,12 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
     encimadaValida
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex h-[100dvh] w-full max-w-3xl flex-col bg-white shadow-2xl sm:h-auto sm:max-h-[92vh] sm:rounded-xl">
         {/* Cabecera */}
         <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 sm:px-5">

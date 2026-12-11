@@ -74,7 +74,12 @@ export function RegistrarPagoModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex max-h-[96dvh] w-full max-w-lg flex-col rounded-lg bg-white shadow-xl sm:max-h-[92vh]">
         <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 sm:px-5">
           <div className="min-w-0">

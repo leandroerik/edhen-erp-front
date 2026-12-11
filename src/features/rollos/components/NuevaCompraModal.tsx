@@ -240,7 +240,12 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-lg bg-white shadow-xl">
         {/* Cabecera */}
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-3">

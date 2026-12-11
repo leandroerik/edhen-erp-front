@@ -1,5 +1,6 @@
 import type { Encimada } from '../../types'
 import { formatDate } from '../../utils/format'
+import { getMarcaLocal } from './marcaLocal'
 
 export interface ColorResumen {
   nombre: string
@@ -22,6 +23,26 @@ export interface ResumenEncimada {
   prendas: number
   colores: ColorResumen[]
   modelos: ModeloResumen[]
+}
+
+export interface RemitoColor {
+  color: string
+  prendas: number
+}
+
+export interface RemitoModelo {
+  nombre: string
+  talles: number
+  prendas: number
+  colores: RemitoColor[]
+}
+
+export interface RemitoEncimada {
+  codigo: string
+  fecha: string
+  estado: string
+  prendas: number
+  modelos: RemitoModelo[]
 }
 
 export function construirResumenEncimada(encimada: Encimada): ResumenEncimada {
@@ -74,19 +95,53 @@ export function construirResumenEncimada(encimada: Encimada): ResumenEncimada {
   }
 }
 
+export function construirRemitoEncimada(
+  encimada: Encimada,
+  modelosSeleccionados?: string[],
+): RemitoEncimada {
+  const resumen = construirResumenEncimada(encimada)
+  const seleccion =
+    modelosSeleccionados && modelosSeleccionados.length > 0
+      ? new Set(modelosSeleccionados)
+      : null
+  const base = seleccion
+    ? resumen.modelos.filter((modelo) => seleccion.has(modelo.nombre))
+    : resumen.modelos
+
+  const modelos: RemitoModelo[] = base.map((modelo) => {
+    const colores: RemitoColor[] = []
+    for (const color of resumen.colores) {
+      const prendas = modelo.porColor[color.nombre.toLowerCase()] ?? 0
+      if (prendas <= 0) continue
+      colores.push({ color: color.nombre, prendas })
+    }
+    return {
+      nombre: modelo.nombre,
+      talles: modelo.talles,
+      prendas: colores.reduce((a, c) => a + c.prendas, 0),
+      colores,
+    }
+  })
+
+  return {
+    codigo: resumen.codigo,
+    fecha: resumen.fecha,
+    estado: resumen.estado,
+    prendas: modelos.reduce((a, modelo) => a + modelo.prendas, 0),
+    modelos,
+  }
+}
+
 const ESCALA = 2
-const ANCHO = 1000
-const PADDING = 44
+const ANCHO = 640
+const PADDING = 48
+const COLOR_ALTO = 26
 const FUENTE = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif'
 const TINTA = '#1c1917'
 const TINTA_SUAVE = '#78716c'
-const SUAVE = '#64748b'
 const ACENTO = '#b45309'
-const MODELO_TINTA = '#3730a3'
-const MODELO_BARRA = '#4338ca'
-const CARD_FONDO = '#f7f8ff'
-const CARD_BORDE = '#c7d2fe'
-const CARD_SEPARADOR = '#e0e7ff'
+const LINEA = '#e7e5e4'
+const LINEA_SUAVE = '#f5f5f4'
 
 const COLOR_HEX: Record<string, string> = {
   Negro: '#1c1917',
@@ -123,35 +178,6 @@ function ajustarTexto(
   return `${recorte}…`
 }
 
-function envolverTexto(
-  ctx: CanvasRenderingContext2D,
-  texto: string,
-  fuente: string,
-  max: number,
-  maxLineas: number,
-): string[] {
-  ctx.font = fuente
-  const palabras = texto.split(/\s+/).filter(Boolean)
-  const lineas: string[] = []
-  let actual = ''
-  for (const palabra of palabras) {
-    const prueba = actual ? `${actual} ${palabra}` : palabra
-    if (ctx.measureText(prueba).width <= max) {
-      actual = prueba
-    } else {
-      if (actual) lineas.push(actual)
-      actual = palabra
-    }
-  }
-  if (actual) lineas.push(actual)
-  if (lineas.length === 0) return ['']
-  if (lineas.length > maxLineas) {
-    lineas.length = maxLineas
-    lineas[maxLineas - 1] = `${lineas[maxLineas - 1]}…`
-  }
-  return lineas.map((linea) => ajustarTexto(ctx, linea, max, fuente))
-}
-
 function rectRedondeado(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -181,30 +207,131 @@ function dibujarPunto(
   ctx.arc(cx, cy, radio, 0, Math.PI * 2)
   ctx.fillStyle = color
   ctx.fill()
-  ctx.strokeStyle = '#cbd5e1'
+  ctx.strokeStyle = '#d6d3d1'
   ctx.lineWidth = 1
   ctx.stroke()
 }
 
-export async function generarResumenEncimadaPng(encimada: Encimada): Promise<Blob> {
-  const data = construirResumenEncimada(encimada)
+function cargarImagen(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+interface RedFila {
+  tipo: 'instagram' | 'whatsapp' | 'otra'
+  titulo: string
+  valor: string
+}
+
+const ICONO_INSTAGRAM =
+  'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077'
+
+const ICONO_WHATSAPP =
+  'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z'
+
+function parsearRed(linea: string): RedFila | null {
+  const texto = linea.trim()
+  if (!texto) return null
+  const lower = texto.toLowerCase()
+
+  const quitarPrefijo = (prefijos: string[]) => {
+    for (const prefijo of prefijos) {
+      if (lower.startsWith(prefijo)) {
+        return texto
+          .slice(prefijo.length)
+          .replace(/^[\s:•·\-–—]+/, '')
+          .trim()
+      }
+    }
+    return texto
+  }
+
+  if (/^ig\b/.test(lower) || lower.startsWith('instagram')) {
+    return { tipo: 'instagram', titulo: 'Instagram', valor: quitarPrefijo(['instagram', 'ig']) }
+  }
+  if (lower.startsWith('whatsapp') || /^wpp\b/.test(lower) || /^wa\b/.test(lower)) {
+    return {
+      tipo: 'whatsapp',
+      titulo: 'WhatsApp',
+      valor: quitarPrefijo(['whatsapp', 'wpp', 'wa']),
+    }
+  }
+  return { tipo: 'otra', titulo: texto, valor: '' }
+}
+
+function dibujarIconoRed(
+  ctx: CanvasRenderingContext2D,
+  tipo: RedFila['tipo'],
+  cx: number,
+  cy: number,
+  tamanio: number,
+  color: string,
+) {
+  const path =
+    tipo === 'instagram' ? ICONO_INSTAGRAM : tipo === 'whatsapp' ? ICONO_WHATSAPP : null
+  if (!path) return
+  const escala = tamanio / 24
+  ctx.save()
+  ctx.translate(cx - tamanio / 2, cy - tamanio / 2)
+  ctx.scale(escala, escala)
+  ctx.fillStyle = color
+  ctx.fill(new Path2D(path))
+  ctx.restore()
+}
+
+export async function generarRemitoEncimadaPng(
+  encimada: Encimada,
+  modelosSeleccionados?: string[],
+): Promise<Blob> {
+  const data = construirRemitoEncimada(encimada, modelosSeleccionados)
+  const marca = getMarcaLocal()
+  const logo = await cargarImagen(`${import.meta.env.BASE_URL}logo.png`)
 
   const ancho = ANCHO
   const anchoContenido = ancho - PADDING * 2
   const x = PADDING
-  const cardPad = 22
 
-  const altoLienzo =
-    PADDING * 2 +
-    260 +
-    data.modelos.reduce((a, modelo) => {
-      const colores = data.colores.filter(
-        (color) => (modelo.porColor[color.nombre.toLowerCase()] ?? 0) > 0,
+  const logoAlto = 52
+  const logoAncho = logo ? Math.min(200, (logo.width / logo.height) * logoAlto) : 0
+  const lineasMarca = [marca.direccion, marca.galeria].filter(
+    (linea) => linea.trim().length > 0,
+  )
+  const redesFilas = marca.redes
+    .map((red) => parsearRed(red))
+    .filter((red): red is RedFila => red !== null)
+  const cabeceraAlto =
+    (logoAncho > 0 ? logoAlto + 16 : 0) +
+    lineasMarca.length * 17 +
+    (redesFilas.length > 0 ? 10 + redesFilas.length * 22 : 0)
+
+  const altoModelos = data.modelos.length
+    ? data.modelos.reduce(
+        (a, modelo, index) =>
+          a +
+          26 +
+          modelo.colores.length * COLOR_ALTO +
+          6 +
+          (index < data.modelos.length - 1 ? 14 : 0),
+        0,
       )
-      return a + 88 + colores.length * 30 + 16
-    }, 0) +
-    200
+    : 36
 
+  const bloqueTotalPie = 12 + 20 + 28 + 20 + 20
+  const altoContenido =
+    PADDING * 2 +
+    cabeceraAlto +
+    14 +
+    26 +
+    28 +
+    28 +
+    34 +
+    altoModelos +
+    (data.modelos.length ? bloqueTotalPie : 20 + 20)
+  const altoLienzo = altoContenido + 40
   const lienzo = document.createElement('canvas')
   lienzo.width = ancho * ESCALA
   lienzo.height = altoLienzo * ESCALA
@@ -213,141 +340,211 @@ export async function generarResumenEncimadaPng(encimada: Encimada): Promise<Blo
 
   ctx.scale(ESCALA, ESCALA)
   ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, ancho, altoLienzo)
 
-  const lienzoY = PADDING
+  let y = PADDING
+
+  const centroX = ancho / 2
+
+  if (logo && logoAncho > 0) {
+    ctx.drawImage(logo, centroX - logoAncho / 2, y, logoAncho, logoAlto)
+    y += logoAlto + 16
+  }
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = TINTA_SUAVE
+  ctx.font = `400 12px ${FUENTE}`
+  lineasMarca.forEach((linea) => {
+    ctx.fillText(linea, centroX, y + 5)
+    y += 17
+  })
+
+  if (redesFilas.length > 0) {
+    y += 10
+    const fuenteTitulo = `600 12px ${FUENTE}`
+    const fuenteValor = `400 12px ${FUENTE}`
+    for (const red of redesFilas) {
+      if (red.tipo === 'otra') {
+        ctx.textAlign = 'center'
+        ctx.fillStyle = TINTA_SUAVE
+        ctx.font = fuenteValor
+        ctx.fillText(red.titulo, centroX, y + 11)
+        y += 22
+        continue
+      }
+
+      const icono = 16
+      const gap = 6
+      ctx.font = fuenteTitulo
+      const anchoTitulo = ctx.measureText(red.titulo).width
+      ctx.font = fuenteValor
+      const anchoValor = red.valor ? ctx.measureText(red.valor).width : 0
+      const total = icono + gap + anchoTitulo + (red.valor ? gap + anchoValor : 0)
+      let cx = centroX - total / 2
+
+      dibujarIconoRed(ctx, red.tipo, cx + icono / 2, y + 11, icono, TINTA_SUAVE)
+      cx += icono + gap
+
+      ctx.textAlign = 'left'
+      ctx.fillStyle = TINTA
+      ctx.font = fuenteTitulo
+      ctx.fillText(red.titulo, cx, y + 11)
+      cx += anchoTitulo
+
+      if (red.valor) {
+        cx += gap
+        ctx.fillStyle = TINTA_SUAVE
+        ctx.font = fuenteValor
+        ctx.fillText(red.valor, cx, y + 11)
+      }
+
+      y += 22
+    }
+  }
+
+  y += 14
+  ctx.strokeStyle = LINEA
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + anchoContenido, y)
+  ctx.stroke()
+  y += 26
 
   ctx.textAlign = 'left'
   ctx.fillStyle = ACENTO
-  ctx.font = `700 13px ${FUENTE}`
-  ctx.fillText(data.codigo, x, lienzoY + 10)
+  ctx.font = `700 12px ${FUENTE}`
+  ctx.fillText('REMITO DE PRODUCCIÓN', x, y)
+
   ctx.textAlign = 'right'
   ctx.fillStyle = TINTA_SUAVE
-  ctx.font = `400 13px ${FUENTE}`
-  ctx.fillText(`${data.fecha} · ${data.estado}`, x + anchoContenido, lienzoY + 10)
-  let y = lienzoY + 28
-
-  const tituloModelos = data.modelos.map((modelo) => modelo.nombre).join(' · ') || 'Sin modelos'
-  const fuenteTitulo = `700 34px ${FUENTE}`
-  const lineasTitulo = envolverTexto(ctx, tituloModelos, fuenteTitulo, anchoContenido, 3)
-  ctx.textAlign = 'left'
-  ctx.fillStyle = TINTA
-  ctx.font = fuenteTitulo
-  for (const linea of lineasTitulo) {
-    ctx.fillText(linea, x, y + 22)
-    y += 42
-  }
-  y += 20
+  ctx.font = `500 12px ${FUENTE}`
+  ctx.fillText(`${data.codigo} · ${data.estado}`, x + anchoContenido, y)
+  y += 28
 
   ctx.textAlign = 'left'
   ctx.fillStyle = TINTA_SUAVE
-  ctx.font = `500 14px ${FUENTE}`
-  ctx.fillText(
-    `${numero(data.prendas)} prendas · ${numero(data.colores.length)} colores · ${numero(data.modelos.length)} modelos`,
-    x,
-    y + 8,
-  )
-  y += 34
+  ctx.font = `500 12px ${FUENTE}`
+  ctx.fillText(`Fecha: ${data.fecha}`, x, y)
+  y += 28
 
-  ctx.textAlign = 'left'
-  ctx.fillStyle = TINTA
-  ctx.font = `700 22px ${FUENTE}`
-  ctx.fillText('Prendas por modelo', x, y + 12)
+  ctx.fillText('Nombre:', x, y)
+  ctx.strokeStyle = '#d6d3d1'
+  ctx.beginPath()
+  ctx.moveTo(x + 58, y + 7)
+  ctx.lineTo(x + anchoContenido, y + 7)
+  ctx.stroke()
   y += 34
 
   if (data.modelos.length === 0) {
     ctx.textAlign = 'left'
     ctx.fillStyle = TINTA_SUAVE
-    ctx.font = `400 15px ${FUENTE}`
-    ctx.fillText('Sin modelos cargados.', x, y + 12)
-    y += 40
+    ctx.font = `400 13px ${FUENTE}`
+    ctx.fillText('Sin modelos seleccionados.', x, y + 18)
+    y += 36
   }
 
-  for (const modelo of data.modelos) {
-    const coloresConPrendas = data.colores.filter(
-      (color) => (modelo.porColor[color.nombre.toLowerCase()] ?? 0) > 0,
-    )
-    const altoCard = 88 + coloresConPrendas.length * 30
+  data.modelos.forEach((modelo, index) => {
+    const fuenteModelo = `700 15px ${FUENTE}`
+    const fuenteTalle = `500 11px ${FUENTE}`
+    const textoTalle = `${numero(modelo.talles)} ${
+      modelo.talles === 1 ? 'talle' : 'talles'
+    } por capa`
 
-    rectRedondeado(ctx, x, y, anchoContenido, altoCard, 16)
-    ctx.fillStyle = CARD_FONDO
-    ctx.fill()
-    ctx.strokeStyle = CARD_BORDE
-    ctx.lineWidth = 1.5
-    ctx.stroke()
+    ctx.font = fuenteTalle
+    const anchoTalle = ctx.measureText(textoTalle).width
 
-    ctx.fillStyle = MODELO_BARRA
-    rectRedondeado(ctx, x, y + 16, 6, 40, 3)
+    ctx.fillStyle = ACENTO
+    rectRedondeado(ctx, x, y + 2, 4, 18, 2)
     ctx.fill()
 
-    const fuenteNombre = `700 20px ${FUENTE}`
     ctx.textAlign = 'left'
-    ctx.fillStyle = MODELO_TINTA
-    ctx.font = fuenteNombre
+    ctx.fillStyle = TINTA
+    ctx.font = fuenteModelo
     ctx.fillText(
-      ajustarTexto(ctx, modelo.nombre, anchoContenido - 360, fuenteNombre),
-      x + cardPad,
-      y + 30,
-    )
-
-    ctx.fillStyle = SUAVE
-    ctx.font = `500 13px ${FUENTE}`
-    ctx.fillText(
-      `${numero(modelo.talles)} ${modelo.talles === 1 ? 'talle' : 'talles'} por capa`,
-      x + cardPad,
-      y + 54,
+      ajustarTexto(
+        ctx,
+        modelo.nombre,
+        anchoContenido - 28 - anchoTalle - 12,
+        fuenteModelo,
+      ),
+      x + 14,
+      y + 11,
     )
 
     ctx.textAlign = 'right'
-    ctx.fillStyle = ACENTO
-    ctx.font = `700 24px ${FUENTE}`
-    ctx.fillText(numero(modelo.prendas), x + anchoContenido - cardPad, y + 28)
-    ctx.fillStyle = SUAVE
-    ctx.font = `500 12px ${FUENTE}`
-    ctx.fillText('prendas', x + anchoContenido - cardPad, y + 50)
+    ctx.fillStyle = TINTA_SUAVE
+    ctx.font = fuenteTalle
+    ctx.fillText(textoTalle, x + anchoContenido, y + 11)
+    ctx.textAlign = 'left'
 
-    let ry = y + 72
-    ctx.strokeStyle = CARD_SEPARADOR
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(x + cardPad, ry)
-    ctx.lineTo(x + anchoContenido - cardPad, ry)
-    ctx.stroke()
-    ry += 8
+    y += 26
 
-    for (const color of coloresConPrendas) {
-      const prendasColor = modelo.porColor[color.nombre.toLowerCase()] ?? 0
+    for (const color of modelo.colores) {
+      const centro = y + COLOR_ALTO / 2
+      dibujarPunto(ctx, x + 8, centro, 5, COLOR_HEX[color.color] ?? '#d6d3d1')
 
-      dibujarPunto(ctx, x + cardPad + 6, ry + 13, 6, COLOR_HEX[color.nombre] ?? '#d6d3d1')
-
-      const fuenteColor = `600 14px ${FUENTE}`
+      const fuenteColor = `500 13px ${FUENTE}`
       ctx.textAlign = 'left'
-      ctx.fillStyle = TINTA
+      ctx.fillStyle = TINTA_SUAVE
       ctx.font = fuenteColor
-      ctx.fillText(ajustarTexto(ctx, color.nombre, 150, fuenteColor), x + cardPad + 20, ry + 13)
-
-      ctx.fillStyle = SUAVE
-      ctx.font = `400 13px ${FUENTE}`
-      ctx.fillText(`${numero(color.capas)} capas`, x + cardPad + 190, ry + 13)
+      ctx.fillText(
+        ajustarTexto(ctx, color.color, anchoContenido - 120, fuenteColor),
+        x + 22,
+        centro,
+      )
 
       ctx.textAlign = 'right'
       ctx.fillStyle = TINTA
       ctx.font = `600 14px ${FUENTE}`
-      ctx.fillText(`${numero(prendasColor)} prendas`, x + anchoContenido - cardPad, ry + 13)
-
-      ry += 30
+      ctx.fillText(numero(color.prendas), x + anchoContenido, centro)
+      y += COLOR_ALTO
     }
 
-    y += altoCard + 16
+    y += 6
+    if (index < data.modelos.length - 1) {
+      ctx.strokeStyle = LINEA_SUAVE
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + anchoContenido, y)
+      ctx.stroke()
+      y += 14
+    }
+  })
+
+  if (data.modelos.length > 0) {
+    y += 12
+    ctx.strokeStyle = LINEA
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + anchoContenido, y)
+    ctx.stroke()
+    y += 20
+
+    ctx.textAlign = 'left'
+    ctx.fillStyle = TINTA_SUAVE
+    ctx.font = `700 12px ${FUENTE}`
+    ctx.fillText('TOTAL', x, y)
+
+    ctx.textAlign = 'right'
+    ctx.fillStyle = TINTA
+    ctx.font = `700 30px ${FUENTE}`
+    ctx.fillText(`${numero(data.prendas)} prendas`, x + anchoContenido, y)
+    y += 28
   }
 
-  y += 8
+  y += 20
   ctx.textAlign = 'left'
-  ctx.fillStyle = TINTA_SUAVE
-  ctx.font = `400 13px ${FUENTE}`
-  ctx.fillText('Generado con Edhen ERP', x, y + 10)
-  y += 30
+  ctx.fillStyle = '#a8a29e'
+  ctx.font = `400 10px ${FUENTE}`
+  ctx.fillText('Generado con Edhen ERP', x, y)
+  ctx.textAlign = 'right'
+  ctx.fillText(`${data.codigo} · ${data.fecha}`, x + anchoContenido, y)
+  y += 20
 
   const altoFinal = Math.ceil(y + PADDING)
   const final = document.createElement('canvas')
@@ -374,16 +571,17 @@ export async function generarResumenEncimadaPng(encimada: Encimada): Promise<Blo
 
 export type ResultadoCompartir = 'compartido' | 'descargado' | 'cancelado'
 
-export async function compartirResumenEncimada(
+export async function compartirRemitoEncimada(
   encimada: Encimada,
+  modelosSeleccionados?: string[],
 ): Promise<ResultadoCompartir> {
-  const blob = await generarResumenEncimadaPng(encimada)
+  const blob = await generarRemitoEncimadaPng(encimada, modelosSeleccionados)
   const nombre = `${encimada.codigo || 'encimada'}.png`
   const file = new File([blob], nombre, { type: 'image/png' })
   const data: ShareData = {
     files: [file],
-    title: `Resumen ${encimada.codigo}`,
-    text: `Resumen de producción ${encimada.codigo}`,
+    title: `Remito ${encimada.codigo}`,
+    text: `Remito de producción ${encimada.codigo}`,
   }
 
   if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.(data)) {

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Money } from '../../../shared/components/Money'
 import { formatDate } from '../../../utils/format'
 import type { Encimada } from '../../../types'
-import { compartirResumenEncimada } from '../resumenEncimada'
+import { CompartirEncimadaModal } from './CompartirEncimadaModal'
 
 interface Props {
   encimada: Encimada
@@ -52,31 +52,8 @@ function calcularPorcentajesPonderados(cantidades: number[]): number[] {
 }
 
 export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Props) {
-  const [compartiendo, setCompartiendo] = useState(false)
-  const [aviso, setAviso] = useState<{ texto: string; tono: 'ok' | 'error' } | null>(null)
+  const [compartirAbierto, setCompartirAbierto] = useState(false)
   const [mostrarCapas, setMostrarCapas] = useState(false)
-
-  // El aviso se oculta solo a los pocos segundos para no tapar el contador de capas.
-  useEffect(() => {
-    if (!aviso) return
-    const timer = setTimeout(() => setAviso(null), 3500)
-    return () => clearTimeout(timer)
-  }, [aviso])
-
-  const handleCompartir = async () => {
-    if (compartiendo) return
-    setCompartiendo(true)
-    setAviso(null)
-    try {
-      const resultado = await compartirResumenEncimada(encimada)
-      if (resultado === 'compartido') setAviso({ texto: 'Resumen compartido', tono: 'ok' })
-      else if (resultado === 'descargado') setAviso({ texto: 'Imagen descargada', tono: 'ok' })
-    } catch {
-      setAviso({ texto: 'No se pudo generar la imagen', tono: 'error' })
-    } finally {
-      setCompartiendo(false)
-    }
-  }
 
   const itemsValidos = encimada.items.filter(
     (item) => item.modeloNombre.trim() && item.cantidad > 0,
@@ -120,13 +97,19 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
   const colores = Array.from(capasPorColor.values())
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex max-h-[95vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:max-h-[92vh] sm:max-w-2xl sm:rounded-lg">
         {/* Cabecera */}
         <div className="flex items-start justify-between gap-2 border-b border-stone-200 px-4 py-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-stone-900">{encimada.codigo}</h2>
+              <span className="text-xs text-stone-500">{formatDate(encimada.fecha)}</span>
               <span
                 className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                   encimada.estado === 'EN_CORTE'
@@ -140,10 +123,6 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
                 {prendasTotales} prendas
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-stone-500">{formatDate(encimada.fecha)}</p>
-            {encimada.notas && (
-              <p className="mt-0.5 text-xs text-stone-500">{encimada.notas}</p>
-            )}
           </div>
           <button
             type="button"
@@ -296,6 +275,17 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
             </div>
           </div>
 
+          {encimada.notas && (
+            <div className="rounded-lg border border-stone-200 bg-stone-50/60 px-3.5 py-2.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                Notas
+              </div>
+              <p className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-stone-500">
+                {encimada.notas}
+              </p>
+            </div>
+          )}
+
           {/* Capas por color (desplegable) */}
           <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
             <button
@@ -354,20 +344,8 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
 
         {/* Pie */}
         <div className="flex flex-col gap-2 border-t border-stone-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="order-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[11px] text-stone-500 sm:order-1 sm:justify-start sm:text-left">
+          <div className="order-2 flex items-center justify-center gap-x-2 text-[11px] text-stone-500 sm:order-1 sm:justify-start">
             <span>{capasTotales} capas</span>
-            {aviso && (
-              <span
-                role="status"
-                className={
-                  aviso.tono === 'error'
-                    ? 'font-medium text-red-700'
-                    : 'font-medium text-emerald-700'
-                }
-              >
-                {aviso.texto}
-              </span>
-            )}
           </div>
           <div className="order-1 flex flex-wrap gap-2">
             <Button variant="danger" className="min-w-[88px] flex-1 sm:flex-none" onClick={onDelete}>
@@ -376,10 +354,9 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
             <Button
               variant="secondary"
               className="min-w-[88px] flex-1 sm:flex-none"
-              onClick={handleCompartir}
-              disabled={compartiendo}
+              onClick={() => setCompartirAbierto(true)}
             >
-              {compartiendo ? 'Generando…' : 'Compartir'}
+              Compartir
             </Button>
             <Button variant="secondary" className="min-w-[88px] flex-1 sm:flex-none" onClick={onClose}>
               Cerrar
@@ -390,6 +367,12 @@ export function EncimadaDetalleModal({ encimada, onClose, onEdit, onDelete }: Pr
           </div>
         </div>
       </div>
+      {compartirAbierto && (
+        <CompartirEncimadaModal
+          encimada={encimada}
+          onClose={() => setCompartirAbierto(false)}
+        />
+      )}
     </div>
   )
 }

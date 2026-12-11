@@ -92,7 +92,12 @@ export function ArticuloDetalleModal({ articulo, onClose, onEdit, onDelete }: Pr
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"

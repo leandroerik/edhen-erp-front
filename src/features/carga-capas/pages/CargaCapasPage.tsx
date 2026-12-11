@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Pagination } from '../../../shared/components/Pagination'
 import { TelaTag } from '../../../shared/components/TelaTag'
 import { formatDate } from '../../../utils/format'
 import { siguienteCodigo, siguienteId } from '../../../utils/codigos'
@@ -34,6 +35,8 @@ export function CargaCapasPage() {
   const [viewing, setViewing] = useState<Encimada | null>(null)
   const [editing, setEditing] = useState<Encimada | null>(null)
   const [telasSeleccionadas, setTelasSeleccionadas] = useState<string[]>([])
+  const [pagina, setPagina] = useState(1)
+  const [filasPorPagina, setFilasPorPagina] = useState(10)
   const nextCodigo = siguienteCodigo(
     'ENC',
     encimadas.map((e) => e.codigo),
@@ -66,9 +69,13 @@ export function CargaCapasPage() {
         ? prev.filter((n) => n.trim().toLowerCase() !== key)
         : [...prev, nombre.trim()],
     )
+    setPagina(1)
   }
 
-  const limpiarFiltros = () => setTelasSeleccionadas([])
+  const limpiarFiltros = () => {
+    setTelasSeleccionadas([])
+    setPagina(1)
+  }
 
   const encimadasFiltradas = useMemo(() => {
     if (clavesTelas.size === 0) return encimadasOrdenadas
@@ -78,6 +85,13 @@ export function CargaCapasPage() {
       ),
     )
   }, [encimadasOrdenadas, clavesTelas])
+
+  const totalPaginas = Math.max(1, Math.ceil(encimadasFiltradas.length / filasPorPagina))
+  const paginaActual = Math.min(Math.max(1, pagina), totalPaginas)
+  const encimadasPaginadas = useMemo(() => {
+    const inicio = (paginaActual - 1) * filasPorPagina
+    return encimadasFiltradas.slice(inicio, inicio + filasPorPagina)
+  }, [encimadasFiltradas, paginaActual, filasPorPagina])
 
   useEffect(() => {
     if (!encimadaParam) return
@@ -175,7 +189,7 @@ export function CargaCapasPage() {
               : 'Ninguna encimada usa las telas seleccionadas.'}
           </div>
         ) : (
-          encimadasFiltradas.map((encimada) => {
+              encimadasPaginadas.map((encimada) => {
             const t = totales(encimada)
             const items = encimada.items.filter((i) => i.modeloNombre.trim())
             const telas = telasDeEncimada(encimada)
@@ -275,7 +289,7 @@ export function CargaCapasPage() {
                 </td>
               </tr>
             ) : (
-              encimadasFiltradas.map((encimada) => {
+          encimadasPaginadas.map((encimada) => {
                 const t = totales(encimada)
                 const items = encimada.items.filter((i) => i.modeloNombre.trim())
                 const telas = telasDeEncimada(encimada)
@@ -286,8 +300,10 @@ export function CargaCapasPage() {
                     className="cursor-pointer hover:bg-stone-50"
                   >
                     <td className="px-4 py-2.5">
-                      <div className="text-sm font-medium text-stone-900">{encimada.codigo}</div>
-                      <div className="text-xs text-stone-500">{formatDate(encimada.fecha)}</div>
+                      <div className="flex items-baseline gap-2 whitespace-nowrap">
+                        <span className="text-sm font-medium text-stone-900">{encimada.codigo}</span>
+                        <span className="text-xs text-stone-500">{formatDate(encimada.fecha)}</span>
+                      </div>
                     </td>
                     <td className="px-4 py-2.5">
                       {telas.length > 0 ? (
@@ -359,6 +375,21 @@ export function CargaCapasPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-3">
+        <Pagination
+          page={paginaActual}
+          pageSize={filasPorPagina}
+          totalItems={encimadasFiltradas.length}
+          onPageChange={setPagina}
+          onPageSizeChange={(size) => {
+            setFilasPorPagina(size)
+            setPagina(1)
+          }}
+          pageSizeOptions={[10, 20, 50]}
+          itemLabel="encimadas"
+        />
       </div>
 
       {viewing && (

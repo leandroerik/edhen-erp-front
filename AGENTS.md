@@ -79,8 +79,10 @@ npm run lint           # always fails today, see below
   and `features/resumen/exportStockPos.ts` build POS-import CSVs. `features/pagos/pagos.utils.ts`
   derives payment balances/estados; `features/articulos/stockRollos.ts` builds roll options and
   falls back to `mockStock` when there are no compras. `features/carga-capas/resumenEncimada.ts`
-  draws the encimada summary to a PNG via `<canvas>` for the share/download button
-  (Web Share API, falling back to a download).
+  draws a remito-style PNG via `<canvas>` (logo + brand header + model blocks listing talles and
+  color/prendas + big total, optional model subset) for the share/download modal; it uses Web Share API with a
+  download fallback. Branding lives in `marcaLocal.ts` (localStorage `edhen_erp_marca_local`) and is
+  editable from `MarcaLocalModal` inside the share modal.
 
 ## Google Sheets backend (manual deploy)
 
