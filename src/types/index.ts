@@ -51,7 +51,6 @@ export interface Taller {
   nombre: string
   telefono: string
   direccion?: string
-  especialidad?: string
   nota?: string
   color?: string // color para identificar el taller en tags (hex)
   activo?: boolean // los inactivos se conservan en el histórico
@@ -166,7 +165,6 @@ export interface Encimada {
   codigo: string
   fecha: string
   estado: EstadoEncimada
-  largoCapa: number
   items: EncimadaItem[]
   cargas: CargaCapas[]
   telasUsadas: TelaUsadaEncimada[]

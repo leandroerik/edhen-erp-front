@@ -162,7 +162,7 @@ export function NuevoCorteModal({ open, codigoSugerido, onClose, onSave }: Props
                 <option value="">-- Seleccionar taller --</option>
                 {talleres.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.nombre} ({t.especialidad || 'General'})
+                    {t.nombre}
                   </option>
                 ))}
               </select>

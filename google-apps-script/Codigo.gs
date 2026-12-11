@@ -60,7 +60,7 @@ function inicializarHojas() {
     {
       nombre: SHEETS.ENCIMADAS,
       columnas: [
-        'id', 'codigo', 'fecha', 'estado', 'largoCapa', 'notas',
+        'id', 'codigo', 'fecha', 'estado', 'notas',
         'cargas_json', 'items_json', 'telasUsadas_json'
       ]
     },
@@ -74,7 +74,7 @@ function inicializarHojas() {
     },
     {
       nombre: SHEETS.TALLERES,
-      columnas: ['id', 'nombre', 'especialidad', 'telefono', 'direccion', 'activo']
+      columnas: ['id', 'nombre', 'telefono', 'direccion', 'activo']
     },
     {
       nombre: SHEETS.PAGOS,
@@ -251,6 +251,9 @@ function doPost(e) {
         break
       case 'guardarProveedor':
         resultado = upsertFila(SHEETS.PROVEEDORES, payload)
+        break
+      case 'migrarProveedores':
+        resultado = migrarProveedores()
         break
       case 'actualizarEstadoCorte':
         resultado = actualizarCampo(SHEETS.CORTES, payload.id, 'estado', payload.nuevoEstado)
@@ -486,6 +489,66 @@ function actualizarCampo(nombreHoja, id, campo, valor) {
   }
 
   throw new Error('Registro con id ' + id + ' no encontrado.')
+}
+
+/**
+ * Migra los IDs de proveedores con formato viejo (prov-<nombre>) a IDs
+ * consecutivos (prov-9, prov-10, ...) y actualiza las compras que los
+ * referencian. Cuando ya no quedan IDs inválidos, no cambia nada.
+ */
+function migrarProveedores() {
+  const re = /^prov-\d+$/i
+  const provs = leerTabla(SHEETS.PROVEEDORES)
+  const mapa = {}
+
+  let maximo = 0
+  provs.forEach(function (p) {
+    const match = re.exec(String(p.id || '').trim())
+    if (match) maximo = Math.max(maximo, Number(match[1]))
+  })
+
+  provs.forEach(function (p) {
+    const id = String(p.id || '').trim()
+    if (!id || re.test(id)) return
+    maximo += 1
+    const nuevo = 'prov-' + maximo
+    if (renombrarFila(SHEETS.PROVEEDORES, id, nuevo)) {
+      mapa[id] = nuevo
+    }
+  })
+
+  if (Object.keys(mapa).length === 0) return { mapa: mapa, renumbered: 0 }
+
+  const compras = leerTabla(SHEETS.COMPRAS)
+  compras.forEach(function (compra) {
+    const nuevo = mapa[String(compra.proveedorId || '').trim()]
+    if (nuevo) actualizarCampo(SHEETS.COMPRAS, compra.id, 'proveedorId', nuevo)
+  })
+
+  return { mapa: mapa, renumbered: Object.keys(mapa).length }
+}
+
+function renombrarFila(nombreHoja, idAnterior, idNuevo) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet()
+  const sheet = ss.getSheetByName(nombreHoja)
+  if (!sheet) return false
+
+  const lastRow = sheet.getLastRow()
+  if (lastRow <= 1) return false
+
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+  const idColIdx = headers.indexOf('id')
+  if (idColIdx === -1) return false
+
+  const ids = sheet.getRange(2, idColIdx + 1, lastRow - 1, 1).getValues()
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(idAnterior)) {
+      sheet.getRange(i + 2, idColIdx + 1).setValue(idNuevo)
+      return true
+    }
+  }
+
+  return false
 }
 
 function jsonResponse(obj, statusCode) {

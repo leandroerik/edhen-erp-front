@@ -8,7 +8,7 @@ import {
   usosStockDesdeDatos,
 } from '../../../data/mock'
 import { useErpStore } from '../../../data/erpStore'
-import { siguienteCodigo } from '../../../utils/codigos'
+import { siguienteCodigo, siguienteId } from '../../../utils/codigos'
 import { hoyISO } from '../../../utils/format'
 import { formatRollos } from '../../../utils/stock'
 import type { Compra, LoteColor, UnidadTela } from '../../../types'
@@ -18,10 +18,6 @@ interface Props {
   onClose: () => void
   onSave: (compra: Compra) => void
   compra?: Compra
-}
-
-function proveedorIdDesdeNombre(nombre: string) {
-  return `prov-${nombre.trim().toLowerCase().replace(/\s+/g, '-')}`
 }
 
 const inputCls =
@@ -205,7 +201,11 @@ export function NuevaCompraModal({ open, onClose, onSave, compra }: Props) {
       (p) => p.nombre.trim().toLowerCase() === proveedorNombre.toLowerCase(),
     )
     const proveedorId =
-      proveedorExistente?.id ?? proveedorIdDesdeNombre(proveedorNombre)
+      proveedorExistente?.id ??
+      siguienteId('prov', [
+        ...proveedores.map((p) => p.id),
+        ...compras.map((c) => c.proveedorId),
+      ])
     if (proveedorNombre !== 'Proveedor') {
       addProveedor({ id: proveedorId, nombre: proveedorNombre })
     }

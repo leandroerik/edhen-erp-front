@@ -72,9 +72,6 @@ export function TallerDetalleModal({
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-stone-500">
-                {taller.especialidad || 'Sin especialidad'}
-              </p>
             </div>
           </div>
           <button

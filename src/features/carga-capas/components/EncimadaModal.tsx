@@ -148,7 +148,6 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
     return list
   }
 
-  const largoCapa = encimada?.largoCapa ?? 1.2
   const capasTotales = filas.reduce((a, f) => a + (Number(f.capas) || 0), 0)
   const prendasTotales = items.reduce(
     (a, i) => a + capasTotales * (Number(i.cantidad) || 0),
@@ -515,7 +514,7 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
         unidad: telaPpal?.unidad ?? 'METRO',
         capas: f.capas,
         rollosUsados: 0,
-        cantidadUsada: f.capas * largoCapa,
+        cantidadUsada: f.capas * 1.2,
         fechaHora: new Date().toISOString(),
       }
     })
@@ -529,7 +528,6 @@ export function EncimadaModal({ encimada, idSugerido, codigoSugerido, onClose, o
         codigo: codigo.trim() || codigoSugerido,
         fecha,
         estado,
-        largoCapa,
         items: itemsNumerados,
         cargas,
         telasUsadas,

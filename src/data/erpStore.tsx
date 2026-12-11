@@ -98,6 +98,19 @@ function saveStoreData(data: StoredData) {
   }
 }
 
+const PROVEEDOR_ID_VALIDO = /^prov-\d+$/i
+
+/**
+ * Detecta IDs viejos tipo `prov-<nombre>` para pedirle al backend que los
+ * renumere a `prov-N` (y actualice las compras que los referencian).
+ */
+function hayIdsProveedorInvalidos(proveedores?: Proveedor[]): boolean {
+  if (!Array.isArray(proveedores)) return false
+  return proveedores.some(
+    (proveedor) => !PROVEEDOR_ID_VALIDO.test(String(proveedor?.id || '').trim()),
+  )
+}
+
 /**
  * Precio/metraje vigente de una tela, calculado en el artículo, que se refleja
  * en la encimada de origen para no tener que refrescar en las dos pantallas.
@@ -630,12 +643,23 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
   }> => {
     setSincronizando(true)
     try {
-      const data = await fetchGasBootstrap()
+      let data = await fetchGasBootstrap()
       if (!data) {
         return {
           ok: false,
           mensaje:
             'No se pudo conectar con Google Sheets. Verificá la URL en Ajustes o que la Web App esté activa.',
+        }
+      }
+
+      // Renumera IDs viejos de proveedores (prov-<nombre> -> prov-N) en la hoja
+      // y actualiza las compras que los usan. Si el backend todavía no tiene
+      // `migrarProveedores`, falla sin cambios y seguimos con los datos actuales.
+      if (hayIdsProveedorInvalidos(data.proveedores)) {
+        const migrado = await postGasAction('migrarProveedores', {})
+        if (migrado) {
+          const actualizado = await fetchGasBootstrap()
+          if (actualizado) data = actualizado
         }
       }
 
@@ -724,8 +748,20 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
 
   // Carga inicial silenciosa desde Google Sheets si está disponible
   useEffect(() => {
-    fetchGasBootstrap().then((data) => {
+    const cargar = async () => {
+      let data = await fetchGasBootstrap()
       if (!data) return
+
+      // Igual que en la sincronización manual: repara IDs viejos de proveedores
+      // antes de hidratar para que la tabla y las compras queden consistentes.
+      if (hayIdsProveedorInvalidos(data.proveedores)) {
+        const migrado = await postGasAction('migrarProveedores', {})
+        if (migrado) {
+          const actualizado = await fetchGasBootstrap()
+          if (actualizado) data = actualizado
+        }
+      }
+
       const datos = normalizarFechas({
         articulos: Array.isArray(data.articulos) ? data.articulos : undefined,
         cortes: Array.isArray(data.cortes) ? data.cortes : undefined,
@@ -762,7 +798,8 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
         setProveedores(datos.proveedores)
       }
       setUltimoSync(new Date())
-    })
+    }
+    cargar()
   }, [])
 
   const resetearADemo = () => {

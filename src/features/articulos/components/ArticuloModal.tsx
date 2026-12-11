@@ -1226,7 +1226,6 @@ export function ArticuloModal({ articulo, codigoSugerido, onClose, onSave }: Pro
                   {talleres.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.nombre}
-                      {t.especialidad ? ` · ${t.especialidad}` : ''}
                     </option>
                   ))}
                 </select>

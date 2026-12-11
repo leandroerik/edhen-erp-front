@@ -17,7 +17,6 @@ const labelCls = 'mb-1 block text-xs font-medium text-stone-500'
 export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
   const [nombre, setNombre] = useState(taller?.nombre ?? '')
   const [telefono, setTelefono] = useState(String(taller?.telefono ?? ''))
-  const [especialidad, setEspecialidad] = useState(taller?.especialidad ?? '')
   const [direccion, setDireccion] = useState(taller?.direccion ?? '')
   const [nota, setNota] = useState(taller?.nota ?? '')
   const [color, setColor] = useState(taller?.color ?? COLOR_TALLER_DEFAULT)
@@ -33,7 +32,6 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
       nombre: nombreLimpio,
       telefono: telefono.trim(),
       direccion: direccion.trim() || undefined,
-      especialidad: especialidad.trim() || undefined,
       nota: nota.trim() || undefined,
       color,
       activo,
@@ -52,7 +50,7 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
               {taller ? 'Editar taller' : 'Nuevo taller'}
             </h2>
             <p className="mt-0.5 hidden text-xs text-stone-500 sm:block">
-              Contacto, especialidad y datos para asignar cortes.
+              Contacto y datos para asignar cortes.
             </p>
           </div>
           <button
@@ -77,26 +75,15 @@ export function TallerModal({ taller, idSugerido, onClose, onSave }: Props) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className={labelCls}>Teléfono</label>
-              <input
-                type="tel"
-                className={inputCls}
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                placeholder="5491155551234"
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Especialidad</label>
-              <input
-                className={inputCls}
-                value={especialidad}
-                onChange={(e) => setEspecialidad(e.target.value)}
-                placeholder="Camisas, pantalones..."
-              />
-            </div>
+          <div>
+            <label className={labelCls}>Teléfono</label>
+            <input
+              type="tel"
+              className={inputCls}
+              value={telefono}
+              onChange={(e) => setTelefono(e.target.value)}
+              placeholder="5491155551234"
+            />
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5">

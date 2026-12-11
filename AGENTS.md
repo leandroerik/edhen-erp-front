@@ -62,6 +62,9 @@ npm run lint           # always fails today, see below
   Compras, Talleres, Pagos_Talleres, Proveedores), so adding a tela/color/modelo requires editing
   code. Display-only helpers derive from data instead: `telasUnicas` dedupes telas from records
   for tables/filters, and `colorSwatchClass` maps a color name to a Tailwind swatch class.
+- `src/data/mock.ts` is misnamed: besides demo data it also holds the runtime stock logic
+  (`stockDesdeCompras`, `usosStockDesdeDatos`, `mockStock`). Look there, not in
+  `src/utils/stock.ts`, when changing stock derivation.
 - Styling is Tailwind v4 through `@tailwindcss/vite`; global CSS is `src/index.css`
   (`@import "tailwindcss"`). There is no `tailwind.config.js`. UI copy is Spanish; reuse
   `formatARS` for money and `fechaISO`/`toISODate` for dates. Shared TS types live in
@@ -74,11 +77,14 @@ npm run lint           # always fails today, see below
 
 ## Google Sheets backend (manual deploy)
 
-- `google-apps-script/Codigo.gs` is the live API (`doGet`, `doPost`; actions: `bootstrap`,
-  `guardarArticulo`, `guardarCorte`, `guardarEncimada`, `guardarCompra`, `guardarPago`,
-  `guardarTaller`, `guardarProveedor`, `actualizarEstadoCorte`, `eliminarArticulo`,
-  `eliminarEncimada`, `eliminarTaller`, `guardarVarios`, `migrarTodo`). npm never builds or tests
-  it: paste into the Apps Script editor and redeploy the Web App after changes.
+- `google-apps-script/Codigo.gs` is the live API. GET: `?action=bootstrap` (all) or per-entity
+  `articulos`/`cortes`/`compras`/`pagos`/`talleres`. POST actions: `guardarArticulo`,
+  `guardarCorte`, `guardarEncimada`, `guardarCompra`, `guardarPago`, `guardarTaller`,
+  `guardarProveedor`, `actualizarEstadoCorte`, `eliminarArticulo`, `eliminarEncimada`,
+  `eliminarTaller`, `guardarVarios` (batch; callers fall back to one-by-one if it returns false),
+  `migrarProveedores` (renumera IDs viejos `prov-<nombre>` a `prov-N` y actualiza las compras),
+  `migrarTodo`. npm never builds or tests it: paste into the Apps Script editor and redeploy the
+  Web App after changes.
 - `google-apps-script/README.md` documents first-time setup, but its tab list (line 44) is stale:
   `Codigo.gs` creates no `Telas`/`Colores` tabs. The Web App must run as the owner with access
   "Cualquiera" or browser fetches fail.
@@ -103,6 +109,9 @@ npm run lint           # always fails today, see below
   That effect fires after `hidratarDatos` too, so even a "local-only" backup restore can POST
   generated cortes to Sheets. These are deliberate.
 - `deletePagoTaller` removes the payment only locally — there is no GAS delete action for pagos.
+- Provider IDs must be `prov-N`: new providers use `siguienteId('prov', …)`. Legacy slugs
+  (`prov-<nombre>`) are repaired by the `migrarProveedores` action on boot/sync, which also remaps
+  `compra.proveedorId`.
 - Dates are stored as `YYYY-MM-DD` (`fechaISO`, `toISODate`), not UTC ISO strings. Sheets returns
   full ISO timestamps; `toISOString()` shifts the day and breaks `<input type="date">`.
 - Build `base` is `/edhen-erp-front/` (dev is `/`), and CI copies `index.html` to `404.html` for

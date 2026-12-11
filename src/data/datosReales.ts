@@ -5,42 +5,36 @@ export const DATOS_REALES_TALLERES: Taller[] = [
     "id": "tal-1",
     "nombre": "Victor",
     "telefono": "1554891316",
-    "especialidad": "Remeras y Camisas",
     "precioPorPrendaPorModelo": {}
   },
   {
     "id": "tal-2",
     "nombre": "Willy",
     "telefono": "1554891316",
-    "especialidad": "Poplin y Camisería",
     "precioPorPrendaPorModelo": {}
   },
   {
     "id": "tal-3",
     "nombre": "Gregorio (Tío Gregorio)",
     "telefono": "1554891316",
-    "especialidad": "Sastrero y Chalecos",
     "precioPorPrendaPorModelo": {}
   },
   {
     "id": "tal-4",
     "nombre": "Walter",
     "telefono": "1554891316",
-    "especialidad": "Lino Aura y Pantalones",
     "precioPorPrendaPorModelo": {}
   },
   {
     "id": "tal-5",
     "nombre": "Argentino",
     "telefono": "1554891316",
-    "especialidad": "Darlon y Punto",
     "precioPorPrendaPorModelo": {}
   },
   {
     "id": "tal-6",
     "nombre": "Joven",
     "telefono": "1554891316",
-    "especialidad": "Friza y Buzos",
     "precioPorPrendaPorModelo": {}
   }
 ];

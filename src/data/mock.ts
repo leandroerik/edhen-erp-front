@@ -250,7 +250,6 @@ export const mockTalleres: Taller[] = [
     nombre: 'Taller Ana',
     telefono: '5491155551234',
     direccion: 'Av. Cabildo 1234',
-    especialidad: 'Camisas',
     color: '#2563eb',
     activo: true,
     precioPorPrendaPorModelo: { 'mod-1': 4500 },
@@ -259,7 +258,6 @@ export const mockTalleres: Taller[] = [
     id: 'tal-2',
     nombre: 'Taller Juan',
     telefono: '5491166664321',
-    especialidad: 'Pantalones',
     color: '#059669',
     activo: true,
     precioPorPrendaPorModelo: { 'mod-2': 5200 },
@@ -632,7 +630,6 @@ export const mockEncimadas: Encimada[] = [
     codigo: 'ENC-0001',
     fecha: '2025-10-15',
     estado: 'EN_CORTE',
-    largoCapa: 1.2,
     items: [
       { id: 'ei-1', modeloNombre: 'Camisa corta', cantidad: 5, porcentaje: 83.3 },
       { id: 'ei-2', modeloNombre: 'Chaleco 1', cantidad: 1, porcentaje: 16.7 },

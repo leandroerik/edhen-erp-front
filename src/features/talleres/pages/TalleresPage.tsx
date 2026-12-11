@@ -69,7 +69,7 @@ export function TalleresPage() {
     const base = mostrarInactivos ? talleres : talleres.filter((t) => t.activo !== false)
     const lista = q
       ? base.filter((t) =>
-          `${t.nombre} ${t.especialidad ?? ''} ${t.telefono} ${t.direccion ?? ''} ${t.nota ?? ''}`
+          `${t.nombre} ${t.telefono} ${t.direccion ?? ''} ${t.nota ?? ''}`
             .toLowerCase()
             .includes(q),
         )
@@ -133,7 +133,7 @@ export function TalleresPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Talleres</h1>
           <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
-            Contacto, especialidad y carga de trabajo de cada taller.
+            Contacto y carga de trabajo de cada taller.
           </p>
         </div>
         <button
@@ -168,7 +168,7 @@ export function TalleresPage() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <input
             className="h-9 w-full rounded-md border border-stone-300 bg-white px-3 text-sm focus:border-amber-600 focus:outline-none sm:w-72"
-            placeholder="Buscar taller, especialidad o teléfono..."
+            placeholder="Buscar taller o teléfono..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
@@ -247,7 +247,7 @@ export function TalleresPage() {
                       )}
                     </div>
                     <p className="mt-0.5 truncate text-[11px] text-stone-500">
-                      {t.especialidad || 'Sin especialidad'} · {stats.activos} activos
+                      {stats.activos} activos
                     </p>
                     <div className="mt-1 space-y-0.5 text-[10px] text-stone-500">
                       {t.telefono && (
