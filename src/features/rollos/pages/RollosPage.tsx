@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { Button } from '../../../shared/components/Button'
 import { Money } from '../../../shared/components/Money'
 import { StockIndicator } from '../../../shared/components/StockIndicator'
+import { ProveedorTag } from '../../../shared/components/ProveedorTag'
 import { formatDate } from '../../../utils/format'
 import { formatRollos } from '../../../utils/stock'
 import { stockDesdeCompras, usosStockDesdeDatos } from '../../../data/mock'
@@ -21,6 +22,7 @@ export function RollosPage() {
   const [open, setOpen] = useState(false)
   const [viewing, setViewing] = useState<Compra | null>(null)
   const [busqueda, setBusqueda] = useState('')
+  const [proveedoresFiltro, setProveedoresFiltro] = useState<string[]>([])
   const [sortField, setSortField] = useState<SortField>('fecha')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [pagina, setPagina] = useState(1)
@@ -52,6 +54,15 @@ export function RollosPage() {
     return map
   }, [compras, usosStock])
 
+
+
+  const toggleProveedor = (nombre: string) => {
+    setProveedoresFiltro((prev) =>
+      prev.includes(nombre) ? prev.filter((n) => n !== nombre) : [...prev, nombre],
+    )
+    setPagina(1)
+  }
+
   const handleSort = (field: SortField) => {
     setPagina(1)
     if (sortField === field) {
@@ -64,6 +75,12 @@ export function RollosPage() {
 
   const comprasFiltradas = compras
     .filter((c) => {
+      if (
+        proveedoresFiltro.length > 0 &&
+        !proveedoresFiltro.includes((c.proveedorNombre || '').trim())
+      ) {
+        return false
+      }
       const q = busqueda.toLowerCase().trim()
       if (!q) return true
       return (
@@ -89,6 +106,11 @@ export function RollosPage() {
       }
       return sortOrder === 'desc' ? -cmp : cmp
     })
+
+  const totalFiltrado = comprasFiltradas.reduce(
+    (acum, c) => acum + (Number(c.total) || 0),
+    0,
+  )
 
   // Paginación
   const totalItems = comprasFiltradas.length
@@ -132,12 +154,52 @@ export function RollosPage() {
         </div>
       </div>
 
+
+
+      {proveedoresFiltro.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+            Proveedores
+          </span>
+          {proveedoresFiltro.map((nombre) => (
+            <button
+              key={nombre.trim().toLowerCase()}
+              type="button"
+              title={`Quitar ${nombre} del filtro`}
+              onClick={() => toggleProveedor(nombre)}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+            >
+              <span className="min-w-0 truncate">{nombre}</span>
+              <span className="shrink-0 text-[10px]" aria-hidden="true">x</span>
+            </button>
+          ))}
+          <span className="ml-auto whitespace-nowrap text-[11px] text-amber-800/80">
+            <strong className="font-semibold text-amber-900">{totalItems}</strong>{' '}
+            {totalItems === 1 ? 'compra' : 'compras'}
+            <span className="mx-1 text-amber-400">·</span>
+            <strong className="font-semibold text-amber-900">
+              <Money value={totalFiltrado} />
+            </strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setProveedoresFiltro([])
+              setPagina(1)
+            }}
+            className="whitespace-nowrap text-[11px] font-medium text-amber-700 hover:text-amber-900 hover:underline"
+          >
+            Limpiar
+          </button>
+        </div>
+      )}
+
       {/* Vista Mobile: Tarjetas compactas */}
       <div className="space-y-3 sm:hidden">
         {comprasPaginadas.length === 0 ? (
           <div className="rounded-lg border border-stone-200 bg-white p-6 text-center text-sm text-stone-400">
-            {busqueda
-              ? 'No se encontraron compras con esa búsqueda.'
+            {busqueda || proveedoresFiltro.length > 0
+              ? 'No se encontraron compras con esos filtros.'
               : 'No hay compras registradas.'}
           </div>
         ) : (
@@ -162,10 +224,13 @@ export function RollosPage() {
                 onClick={() => setViewing(c)}
                 className="cursor-pointer rounded-lg border border-stone-200 bg-white p-3.5 shadow-sm active:bg-stone-50 transition-colors space-y-2.5"
               >
-                <div className="flex items-start justify-between gap-2 border-b border-stone-100 pb-2">
-                  <span className="text-sm font-semibold text-stone-900">
-                    {c.proveedorNombre}
-                  </span>
+                <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2">
+                  <ProveedorTag
+                    nombre={c.proveedorNombre}
+                    className="min-w-0"
+                    active={proveedoresFiltro.includes((c.proveedorNombre || '').trim())}
+                    onClick={() => toggleProveedor((c.proveedorNombre || '').trim())}
+                  />
                   <span className="shrink-0 font-mono text-[11px] text-stone-400">
                     {c.codigo} · {formatDate(c.fecha)}
                   </span>
@@ -229,8 +294,8 @@ export function RollosPage() {
             {comprasPaginadas.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-12 text-center text-sm text-stone-400">
-                  {busqueda
-                    ? 'No se encontraron compras con esa búsqueda.'
+                  {busqueda || proveedoresFiltro.length > 0
+                    ? 'No se encontraron compras con esos filtros.'
                     : 'No hay compras registradas.'}
                 </td>
               </tr>
@@ -262,10 +327,12 @@ export function RollosPage() {
                       </div>
                       <div className="text-[11px] text-stone-400">{formatDate(c.fecha)}</div>
                     </td>
-                    <td className={td} title={c.proveedorNombre}>
-                      <div className="truncate font-medium text-stone-800">
-                        {c.proveedorNombre}
-                      </div>
+                    <td className={td}>
+                      <ProveedorTag
+                        nombre={c.proveedorNombre}
+                        active={proveedoresFiltro.includes((c.proveedorNombre || '').trim())}
+                        onClick={() => toggleProveedor((c.proveedorNombre || '').trim())}
+                      />
                     </td>
                     <td className={td}>
                       <div className="truncate font-semibold text-stone-900 group-hover:text-amber-800">
@@ -303,7 +370,7 @@ export function RollosPage() {
           </tbody>
         </table>
         <div className="border-t border-stone-100 px-3 py-2.5 text-xs text-stone-400">
-          Tocá una fila para ver el remito, lotes y subtotales por color.
+          Tocá una fila para ver el remito, lotes y subtotales por color. Tocá el tag de proveedor para filtrar (podés elegir varios).
         </div>
       </div>
 

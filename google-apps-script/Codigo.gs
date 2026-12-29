@@ -243,6 +243,9 @@ function doPost(e) {
       case 'guardarPago':
         resultado = upsertFila(SHEETS.PAGOS, payload)
         break
+      case 'eliminarPago':
+        resultado = eliminarFila(SHEETS.PAGOS, payload.id)
+        break
       case 'guardarTaller':
         resultado = upsertFila(SHEETS.TALLERES, payload)
         break

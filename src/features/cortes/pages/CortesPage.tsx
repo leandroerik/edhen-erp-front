@@ -1,45 +1,52 @@
-import { useState, useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Money } from '../../../shared/components/Money'
 import { fechaISO, formatDate, hoyISO } from '../../../utils/format'
 import { siguienteCodigo } from '../../../utils/codigos'
-import { colorDeTaller, estiloTallerSeleccionado } from '../../../utils/talleres'
+import { colorDeTaller, colorTallerAsignado, estiloTagTaller } from '../../../utils/talleres'
 import { ordenarPorFechaYCodigoDesc } from '../../../utils/orden'
 import { useErpStore } from '../../../data/erpStore'
-import type { Corte, EstadoCorte } from '../../../types'
+import type { Corte, EstadoCorte, PagoTaller, Taller } from '../../../types'
+import type { EstadoPagoCorte } from '../../pagos/pagos.utils'
 import {
   ESTADO_PAGO_LABEL,
-  ESTADO_PAGO_STYLES,
   resumenPagoCorte,
+  totalManoObraCorte,
 } from '../../pagos/pagos.utils'
 import { NuevoCorteModal } from '../components/NuevoCorteModal'
 
-const th = 'px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-stone-500'
-const thRight = `${th} text-right`
-const td = 'px-4 py-2.5 text-sm text-stone-900'
-const tdRight = `${td} text-right tabular-nums`
-
-const ESTADO_TABS: { id: string; label: string }[] = [
-  { id: 'TODOS', label: 'Todos' },
-  { id: 'PREPARADO', label: 'Preparado' },
-  { id: 'EN_TALLER', label: 'En taller' },
-  { id: 'ENTREGADO', label: 'Entregado' },
-  { id: 'PAGADO', label: 'Pagado' },
-]
-
-const ESTADOS_CORTE: { value: EstadoCorte; label: string }[] = [
+const ESTADOS: { value: EstadoCorte; label: string }[] = [
   { value: 'PREPARADO', label: 'Preparado' },
   { value: 'EN_TALLER', label: 'En taller' },
   { value: 'ENTREGADO', label: 'Entregado' },
   { value: 'PAGADO', label: 'Pagado' },
 ]
 
-const ESTADO_STYLES: Record<string, string> = {
-  PREPARADO: 'bg-stone-100 text-stone-800 border-stone-300',
-  EN_TALLER: 'bg-amber-100 text-amber-800 border-amber-300',
-  ENTREGADO: 'bg-sky-100 text-sky-800 border-sky-300',
-  PAGADO: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+const ESTADO_TAG: Record<EstadoCorte, string> = {
+  PREPARADO: 'border-stone-200 bg-stone-50 text-stone-700',
+  EN_TALLER: 'border-amber-200 bg-amber-50 text-amber-800',
+  ENTREGADO: 'border-sky-200 bg-sky-50 text-sky-800',
+  PAGADO: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 }
+
+const ESTADO_DOT: Record<EstadoCorte, string> = {
+  PREPARADO: 'bg-stone-400',
+  EN_TALLER: 'bg-amber-500',
+  ENTREGADO: 'bg-sky-500',
+  PAGADO: 'bg-emerald-500',
+}
+
+const PAGO_DOT: Record<EstadoPagoCorte, string> = {
+  PENDIENTE: 'bg-amber-500',
+  PARCIAL: 'bg-sky-500',
+  PAGADO: 'bg-emerald-500',
+  A_FAVOR: 'bg-violet-500',
+}
+
+const TAG_BASE =
+  'relative inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 h-8 text-xs font-medium transition-colors focus-within:ring-2 focus-within:ring-amber-500 focus-within:ring-offset-1'
+
+const SELECT_OVERLAY = 'absolute inset-0 h-full w-full cursor-pointer opacity-0'
 
 function corteAtrasado(corte: Corte, hoy: string): boolean {
   if (corte.estado === 'ENTREGADO' || corte.estado === 'PAGADO') return false
@@ -47,49 +54,219 @@ function corteAtrasado(corte: Corte, hoy: string): boolean {
   return !!corte.atrasado || (!!vence && vence < hoy)
 }
 
+function sinTallerAsignado(corte: Corte): boolean {
+  return !corte.tallerId || corte.tallerId === 'sin-taller'
+}
+
+interface FilaProps {
+  corte: Corte
+  pagos: PagoTaller[]
+  talleres: Taller[]
+  hoy: string
+  onEstado: (id: string, estado: EstadoCorte) => void
+  onTaller: (id: string, tallerId: string, tallerNombre: string, precio?: number) => void
+}
+
+function CorteFila({ corte, pagos, talleres, hoy, onEstado, onTaller }: FilaProps) {
+  const navigate = useNavigate()
+  const cantidad = Number(corte.cantidadPrendas) || 0
+  const sinTaller = sinTallerAsignado(corte)
+  const colorTaller = colorDeTaller(
+    colorTallerAsignado(talleres, corte.tallerId, corte.tallerNombre),
+  )
+  const estadoActual = ESTADOS.find((e) => e.value === corte.estado)?.label ?? corte.estado
+  const resumenPago = resumenPagoCorte(corte, pagos)
+  const atrasado = corteAtrasado(corte, hoy)
+  const enviadas = corte.seguimiento?.enviadas ?? cantidad
+  const entregadas = corte.seguimiento?.entregadas ?? 0
+
+  const handleTaller = (id: string) => {
+    const t = talleres.find((item) => item.id === id)
+    onTaller(corte.id, id, t ? t.nombre : 'Sin asignar')
+  }
+
+  return (
+    <div
+      className={`flex flex-col gap-2.5 p-3 md:grid md:grid-cols-[1.1fr_1.2fr_1.4fr_1fr] md:items-center md:gap-3 md:px-4 ${
+        sinTaller ? 'bg-amber-50/40' : ''
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-xs font-semibold text-amber-900">{corte.codigo}</span>
+          <span className="text-[11px] text-stone-400">{formatDate(corte.fecha)}</span>
+          {atrasado && (
+            <span
+              title={`Entrega prometida: ${formatDate(corte.fechaEntregaPrometida)}`}
+              className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+              Atrasado
+            </span>
+          )}
+        </div>
+        <div className="mt-0.5 truncate text-sm font-semibold text-stone-900">
+          {corte.modeloNombre}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span
+          title={sinTaller ? 'Tocá para asignar un taller' : `Taller: ${corte.tallerNombre} · tocá para cambiar`}
+          className={`${TAG_BASE} ${sinTaller ? 'border-dashed border-amber-300 bg-amber-50 text-amber-800' : ''}`}
+          style={sinTaller ? undefined : estiloTagTaller(colorTaller)}
+        >
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${sinTaller ? 'bg-amber-500' : ''}`}
+            style={sinTaller ? undefined : { backgroundColor: colorTaller }}
+          />
+          <span className="truncate">{sinTaller ? 'Asignar taller' : corte.tallerNombre}</span>
+          <select
+            aria-label={`Taller del corte ${corte.codigo}`}
+            value={corte.tallerId || ''}
+            onChange={(e) => handleTaller(e.target.value)}
+            className={SELECT_OVERLAY}
+          >
+            <option value="">-- Sin taller --</option>
+            {talleres.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.nombre}
+              </option>
+            ))}
+          </select>
+        </span>
+
+        <span
+          title="Tocá para cambiar el estado"
+          className={`${TAG_BASE} shrink-0 ${ESTADO_TAG[corte.estado]}`}
+        >
+          <span className={`h-2 w-2 shrink-0 rounded-full ${ESTADO_DOT[corte.estado]}`} />
+          <span>{estadoActual}</span>
+          <select
+            aria-label={`Estado del corte ${corte.codigo}`}
+            value={corte.estado}
+            onChange={(e) => onEstado(corte.id, e.target.value as EstadoCorte)}
+            className={SELECT_OVERLAY}
+          >
+            {ESTADOS.map((e) => (
+              <option key={e.value} value={e.value}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 rounded-md bg-stone-50 p-2 md:bg-transparent md:p-0">
+        <div className="min-w-0">
+          <div className="text-[10px] text-stone-500">Prendas</div>
+          <div className="text-sm font-semibold text-stone-900">{cantidad}</div>
+          <div className="text-[10px] text-stone-400">
+            Ent. {entregadas}/{enviadas}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="text-[10px] text-stone-500">$/prenda</div>
+          <input
+            type="number"
+            min="0"
+            aria-label={`Precio por prenda del corte ${corte.codigo}`}
+            value={corte.precioPorPrenda || ''}
+            onChange={(e) =>
+              onTaller(corte.id, corte.tallerId, corte.tallerNombre, Math.max(0, Number(e.target.value) || 0))
+            }
+            className="mt-0.5 h-8 w-full min-w-0 rounded border border-stone-300 bg-white px-1.5 text-right text-xs font-semibold text-stone-900 focus:border-amber-600 focus:outline-none"
+          />
+        </div>
+        <div className="text-right">
+          <div className="text-[10px] text-stone-500">Total</div>
+          <div className="mt-0.5 text-sm font-semibold text-amber-900">
+            <Money value={totalManoObraCorte(corte)} />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-2 md:block md:border-0 md:pt-0">
+        <div className="flex min-w-0 items-center gap-1.5 text-xs text-stone-700">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${PAGO_DOT[resumenPago.estado]}`} />
+          {resumenPago.saldo > 0 ? (
+            <span>
+              Debe{' '}
+              <strong className="font-semibold text-amber-800">
+                <Money value={resumenPago.saldo} />
+              </strong>
+            </span>
+          ) : resumenPago.saldo < 0 ? (
+            <span>
+              A favor{' '}
+              <strong className="font-semibold text-emerald-700">
+                <Money value={-resumenPago.saldo} />
+              </strong>
+            </span>
+          ) : (
+            <span>{ESTADO_PAGO_LABEL[resumenPago.estado]}</span>
+          )}
+        </div>
+        {sinTaller ? (
+          <span className="shrink-0 text-[11px] text-amber-700">Asigná taller</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => navigate(`/pagos?corte=${encodeURIComponent(corte.id)}`)}
+            className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+          >
+            {resumenPago.saldo > 0 ? 'Pagar' : 'Ver pagos'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function CortesPage() {
   const { cortes, pagos, talleres, changeEstadoCorte, assignTallerCorte, addCorte } = useErpStore()
-  const navigate = useNavigate()
-  const [filtroEstado, setFiltroEstado] = useState<string>('TODOS')
+  const [filtroEstado, setFiltroEstado] = useState<EstadoCorte | 'TODOS'>('TODOS')
+  const [soloSinAsignar, setSoloSinAsignar] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [openModal, setOpenModal] = useState(false)
-
-  const nextCodigo = siguienteCodigo(
-    'C',
-    cortes.map((c) => c.codigo),
-  )
   const hoy = hoyISO()
+  const sinAsignarCount = useMemo(() => cortes.filter(sinTallerAsignado).length, [cortes])
+  const hayFiltros =
+    filtroEstado !== 'TODOS' || soloSinAsignar || busqueda.trim().length > 0
 
-  const kpis = useMemo(() => {
-    let activos = 0
+  const limpiarFiltros = () => {
+    setFiltroEstado('TODOS')
+    setSoloSinAsignar(false)
+    setBusqueda('')
+  }
+
+  const totales = useMemo(() => {
+    let total = 0
+    let prendas = 0
     let atrasados = 0
-    let prendasEnTaller = 0
     let saldo = 0
-
     for (const c of cortes) {
-      if (c.estado === 'PREPARADO' || c.estado === 'EN_TALLER') {
-        activos += 1
-        prendasEnTaller += Number(c.cantidadPrendas) || 0
-      }
-
-      if (corteAtrasado(c, hoy)) {
-        atrasados += 1
-      }
-
+      total += totalManoObraCorte(c)
+      prendas += Number(c.cantidadPrendas) || 0
+      if (corteAtrasado(c, hoy)) atrasados += 1
       const resumen = resumenPagoCorte(c, pagos)
       if (resumen.saldo > 0) saldo += resumen.saldo
     }
-
-    return { activos, atrasados, prendasEnTaller, saldo }
+    return { total, prendas, atrasados, saldo }
   }, [cortes, pagos, hoy])
 
-  const conteos = useMemo(() => {
-    const mapa: Record<string, number> = { TODOS: cortes.length }
-    for (const c of cortes) {
-      mapa[c.estado] = (mapa[c.estado] ?? 0) + 1
-    }
-    return mapa
-  }, [cortes])
+  const etapas = useMemo(
+    () =>
+      ESTADOS.map((e) => {
+        const lista = cortes.filter((c) => c.estado === e.value)
+        return {
+          ...e,
+          count: lista.length,
+          total: lista.reduce((acum, c) => acum + totalManoObraCorte(c), 0),
+        }
+      }),
+    [cortes],
+  )
 
   const cortesFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
@@ -97,29 +274,23 @@ export function CortesPage() {
       ? cortes
       : cortes.filter((c) => c.estado === filtroEstado)
     ).filter((c) =>
-      q
+      (!soloSinAsignar || sinTallerAsignado(c)) &&
+      (q
         ? `${c.codigo} ${c.modeloNombre} ${c.tallerNombre ?? ''}`
             .toLowerCase()
             .includes(q)
-        : true,
+        : true),
     )
-
-    // Más nuevos primero
-    return ordenarPorFechaYCodigoDesc(
-      lista,
-      (c) => c.fecha,
-      (c) => c.codigo,
-    )
-  }, [cortes, filtroEstado, busqueda])
+    return ordenarPorFechaYCodigoDesc(lista, (c) => c.fecha, (c) => c.codigo)
+  }, [cortes, filtroEstado, soloSinAsignar, busqueda])
 
   return (
-    <div className="space-y-4">
-      {/* Cabecera */}
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Cortes</h1>
           <p className="mt-0.5 hidden text-xs text-stone-500 sm:block sm:text-sm">
-            Asigná talleres y seguí el estado de cada corte. Los pagos se registran aparte.
+            Seguí cada corte por etapa y asigná talleres y precios desde la lista.
           </p>
         </div>
         <button
@@ -134,451 +305,159 @@ export function CortesPage() {
         </button>
       </div>
 
-      {/* Resumen compacto */}
       <div className="grid grid-cols-3 divide-x divide-stone-100 rounded-lg border border-stone-200 bg-white py-2.5 shadow-sm">
-        <div className="px-3 text-center">
+        <div className="px-2 text-center sm:px-3">
           <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
-            Activos
+            Total cortes
           </div>
-          <div className="mt-0.5 text-sm font-semibold text-stone-900">{kpis.activos}</div>
-          <div className="text-[10px] text-stone-400">{kpis.prendasEnTaller} prendas</div>
+          <div className="mt-0.5 whitespace-nowrap text-sm font-semibold text-stone-900">
+            <Money value={totales.total} />
+          </div>
+          <div className="text-[10px] text-stone-400">{cortes.length} cortes</div>
         </div>
-        <div className="px-3 text-center">
+        <div className="px-2 text-center sm:px-3">
+          <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
+            Prendas
+          </div>
+          <div className="mt-0.5 text-sm font-semibold text-stone-900">{totales.prendas}</div>
           <div
-            className={`text-[10px] font-medium uppercase tracking-wide ${
-              kpis.atrasados > 0 ? 'text-red-700' : 'text-stone-500'
+            className={`text-[10px] ${
+              totales.atrasados > 0 ? 'font-medium text-red-700' : 'text-stone-400'
             }`}
           >
-            Atrasados
+            {totales.atrasados > 0 ? `${totales.atrasados} atrasados` : 'Al día'}
           </div>
-          <div
-            className={`mt-0.5 text-sm font-semibold ${
-              kpis.atrasados > 0 ? 'text-red-700' : 'text-stone-900'
-            }`}
-          >
-            {kpis.atrasados}
-          </div>
-          <div className="text-[10px] text-stone-400">fuera de fecha</div>
         </div>
-        <div className="px-3 text-center">
+        <div className="px-2 text-center sm:px-3">
           <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
-            Saldo
+            Saldo a pagar
           </div>
           <div className="mt-0.5 whitespace-nowrap text-sm font-semibold text-amber-800">
-            <Money value={kpis.saldo} />
+            <Money value={totales.saldo} />
           </div>
-          <div className="text-[10px] text-stone-400">a pagar</div>
+          <div className="text-[10px] text-stone-400">pendiente</div>
         </div>
       </div>
 
-      {/* Filtros y búsqueda */}
-      <div className="space-y-2 rounded-lg border border-stone-200 bg-white p-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-          {ESTADO_TABS.map((tab) => {
-            const count = conteos[tab.id] ?? 0
-            const active = filtroEstado === tab.id
-
+      <div className="rounded-lg border border-stone-200 bg-white px-2 py-3 shadow-sm sm:px-4">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+            Etapas del corte
+          </span>
+          <button
+            type="button"
+            onClick={() => setFiltroEstado('TODOS')}
+            className={`text-xs font-medium ${
+              filtroEstado === 'TODOS'
+                ? 'text-amber-800'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            Todos ({cortes.length})
+          </button>
+        </div>
+        <div className="relative grid grid-cols-4 gap-1">
+          <div className="pointer-events-none absolute left-[12.5%] right-[12.5%] top-[11px] h-0.5 bg-stone-200" />
+          {etapas.map((e) => {
+            const activo = filtroEstado === e.value
             return (
               <button
-                key={tab.id}
+                key={e.value}
                 type="button"
-                onClick={() => setFiltroEstado(tab.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-stone-900 text-white'
-                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                onClick={() => setFiltroEstado(activo ? 'TODOS' : e.value)}
+                className={`relative flex flex-col items-center rounded-md px-0.5 py-1 transition-colors ${
+                  activo ? 'bg-amber-50' : 'hover:bg-stone-50'
                 }`}
               >
-                <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] tabular-nums ${
-                    active ? 'text-stone-300' : 'text-stone-400'
+                  className={`z-10 h-3.5 w-3.5 rounded-full border-2 ${
+                    activo ? 'border-amber-700 bg-amber-700' : 'border-stone-300 bg-white'
+                  }`}
+                />
+                <span
+                  className={`mt-1 text-[11px] font-semibold leading-tight ${
+                    activo ? 'text-amber-900' : 'text-stone-700'
                   }`}
                 >
-                  {count}
+                  {e.label}
+                </span>
+                <span className="text-[10px] tabular-nums text-stone-500">{e.count}</span>
+                <span className="text-[10px] tabular-nums text-stone-400">
+                  <Money value={e.total} />
                 </span>
               </button>
             )
           })}
         </div>
-
-        {cortes.length > 0 && (
-          <div className="flex flex-col gap-2 border-t border-stone-100 pt-2 sm:flex-row sm:items-center">
-            <input
-              className="h-9 flex-1 rounded-md border border-stone-300 bg-white px-3 text-sm focus:border-amber-600 focus:outline-none"
-              placeholder="Buscar por código, prenda o taller..."
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-            />
-            <span className="text-xs text-stone-500 sm:whitespace-nowrap">
-              {cortesFiltrados.length} de {cortes.length} cortes
-            </span>
-          </div>
-        )}
       </div>
 
-      {/* Vista Mobile: Tarjetas */}
-      <div className="space-y-2.5 md:hidden">
+      {cortes.length > 0 && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            className="h-9 flex-1 rounded-md border border-stone-300 bg-white px-3 text-sm focus:border-amber-600 focus:outline-none"
+            placeholder="Buscar por código, prenda o taller..."
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-700 hover:bg-stone-50">
+              <input
+                type="checkbox"
+                checked={soloSinAsignar}
+                onChange={(e) => setSoloSinAsignar(e.target.checked)}
+                className="h-4 w-4 accent-amber-700"
+              />
+              Sin asignar
+              <span className="tabular-nums text-stone-400">{sinAsignarCount}</span>
+            </label>
+            <div className="flex items-center gap-2">
+              {hayFiltros && (
+                <button
+                  type="button"
+                  onClick={limpiarFiltros}
+                  className="h-9 rounded-md px-2 text-xs font-medium text-amber-800 hover:bg-amber-50"
+                >
+                  Limpiar filtros
+                </button>
+              )}
+              <span className="shrink-0 text-xs font-medium text-stone-500">
+                {cortesFiltrados.length} de {cortes.length}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="divide-y divide-stone-100 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-sm">
         {cortesFiltrados.length === 0 ? (
-          <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500 shadow-sm">
+          <p className="p-8 text-center text-sm text-stone-400">
             {busqueda
               ? 'No se encontraron cortes con esa búsqueda.'
-              : 'No hay cortes registrados en este estado.'}
-          </div>
+              : soloSinAsignar
+                ? 'Todos los cortes tienen taller asignado.'
+                : 'No hay cortes registrados en este estado.'}
+          </p>
         ) : (
-          cortesFiltrados.map((c) => {
-            const cantidad = Number(c.cantidadPrendas) || 0
-            const totalTaller = cantidad * (Number(c.precioPorPrenda) || 0)
-            const sinTaller = !c.tallerId || c.tallerId === 'sin-taller'
-            const tallerActual = talleres.find((t) => t.id === c.tallerId)
-            const colorTaller = !sinTaller ? colorDeTaller(tallerActual?.color) : undefined
-            const resumenPago = resumenPagoCorte(c, pagos)
-            const atrasado = corteAtrasado(c, hoy)
-            const enviadas = c.seguimiento?.enviadas ?? cantidad
-            const entregadas = c.seguimiento?.entregadas ?? 0
-
-            return (
-              <div
-                key={c.id}
-                className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm"
-              >
-                {/* Código, prenda y estado */}
-                <div className="flex items-start justify-between gap-2 px-3 pt-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
-                      <span className="font-mono font-semibold text-amber-900">
-                        {c.codigo}
-                      </span>
-                      <span className="text-stone-300">·</span>
-                      <span className="text-stone-400">{formatDate(c.fecha)}</span>
-                      {atrasado && (
-                        <span
-                          title={`Entrega prometida: ${formatDate(c.fechaEntregaPrometida)}`}
-                          className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
-                        >
-                          Atrasado
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="mt-0.5 truncate text-sm font-semibold text-stone-900">
-                      {c.modeloNombre}
-                    </h3>
-                  </div>
-
-                  <select
-                    aria-label={`Estado del corte ${c.codigo}`}
-                    value={c.estado}
-                    onChange={(e) =>
-                      changeEstadoCorte(c.id, e.target.value as EstadoCorte)
-                    }
-                    className={`shrink-0 cursor-pointer rounded-full border h-9 px-2.5 text-xs font-semibold transition-colors focus:outline-none ${
-                      ESTADO_STYLES[c.estado] || 'bg-stone-100 text-stone-800'
-                    }`}
-                  >
-                    {ESTADOS_CORTE.map((e) => (
-                      <option key={e.value} value={e.value}>
-                        {e.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Taller asignado */}
-                <div className="mt-2 px-3">
-                  <select
-                    aria-label={`Taller del corte ${c.codigo}`}
-                    value={c.tallerId || ''}
-                    onChange={(e) => {
-                      const tId = e.target.value
-                      const tObj = talleres.find((t) => t.id === tId)
-                      assignTallerCorte(
-                        c.id,
-                        tId,
-                        tObj ? tObj.nombre : 'Sin asignar',
-                      )
-                    }}
-                    className={`h-9 w-full rounded-md border px-2 text-xs font-medium transition-colors focus:border-amber-600 focus:outline-none ${
-                      sinTaller
-                        ? 'border-amber-300 bg-amber-50 font-semibold text-amber-900'
-                        : 'border-stone-300 bg-white text-stone-900'
-                    }`}
-                    style={colorTaller ? estiloTallerSeleccionado(colorTaller) : undefined}
-                  >
-                    <option value="">-- Asignar taller --</option>
-                    {talleres.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Prendas, $/prenda y total */}
-                <div className="mx-3 mt-2 grid grid-cols-3 gap-1.5 rounded-lg bg-stone-50 px-2 py-1.5 text-xs">
-                  <div>
-                    <div className="text-[10px] text-stone-500">Prendas</div>
-                    <div className="font-semibold text-stone-900">{cantidad}</div>
-                    <div className="text-[10px] text-stone-400">
-                      Ent. {entregadas}/{enviadas}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-stone-500">$/prenda</div>
-                    <div className="mt-0.5 flex items-center gap-0.5">
-                      <span className="text-stone-400">$</span>
-                      <input
-                        type="number"
-                        min="0"
-                        aria-label={`Precio por prenda del corte ${c.codigo}`}
-                        value={c.precioPorPrenda || ''}
-                        onChange={(e) => {
-                          const p = Math.max(0, Number(e.target.value) || 0)
-                          assignTallerCorte(
-                            c.id,
-                            c.tallerId,
-                            c.tallerNombre,
-                            p,
-                          )
-                        }}
-                        className="h-9 w-full min-w-0 rounded border border-stone-300 bg-white px-1.5 text-right text-sm font-semibold text-stone-900 focus:border-amber-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] text-stone-500">Total taller</div>
-                    <div className="font-semibold text-amber-900">
-                      <Money value={totalTaller} />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Pago y saldo */}
-                <div className="mt-2 flex items-center justify-between gap-2 border-t border-stone-100 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                          ESTADO_PAGO_STYLES[resumenPago.estado]
-                        }`}
-                      >
-                        {ESTADO_PAGO_LABEL[resumenPago.estado]}
-                      </span>
-                      {resumenPago.saldo > 0 ? (
-                        <span className="text-[11px] font-semibold text-amber-800">
-                          Debe <Money value={resumenPago.saldo} />
-                        </span>
-                      ) : resumenPago.saldo < 0 ? (
-                        <span className="text-[11px] font-semibold text-emerald-700">
-                          A favor <Money value={-resumenPago.saldo} />
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-stone-400">Sin saldo</span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[10px] text-stone-500">
-                      Pagado <Money value={resumenPago.pagado} />
-                    </div>
-                  </div>
-
-                  {!sinTaller && (
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/pagos?corte=${encodeURIComponent(c.id)}`)}
-                      className="inline-flex h-9 shrink-0 items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 active:bg-emerald-200"
-                    >
-                      {resumenPago.saldo > 0 ? 'Pagar' : 'Ver pagos'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          })
+          cortesFiltrados.map((c) => (
+            <CorteFila
+              key={c.id}
+              corte={c}
+              pagos={pagos}
+              talleres={talleres}
+              hoy={hoy}
+              onEstado={changeEstadoCorte}
+              onTaller={assignTallerCorte}
+            />
+          ))
         )}
-      </div>
-
-      {/* Vista Escritorio */}
-      <div className="hidden overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm md:block">
-        <table className="w-full min-w-[880px] divide-y divide-stone-200">
-          <thead className="bg-stone-50">
-            <tr>
-              <th className={`${th} text-left`}>Corte</th>
-              <th className={`${th} text-left`}>Prenda / taller</th>
-              <th className={thRight}>Prendas</th>
-              <th className={thRight}>Costo</th>
-              <th className={`${th} text-left`}>Estado</th>
-              <th className={`${th} text-left`}>Pago y saldo</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {cortesFiltrados.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-12 text-center text-sm text-stone-400">
-                  {busqueda
-                    ? 'No se encontraron cortes con esa búsqueda.'
-                    : 'No hay cortes registrados en este estado.'}
-                </td>
-              </tr>
-            ) : (
-              cortesFiltrados.map((c) => {
-                const cantidad = Number(c.cantidadPrendas) || 0
-                const totalTaller = cantidad * (Number(c.precioPorPrenda) || 0)
-                const sinTaller = !c.tallerId || c.tallerId === 'sin-taller'
-                const tallerActual = talleres.find((t) => t.id === c.tallerId)
-                const colorTaller = !sinTaller
-                  ? colorDeTaller(tallerActual?.color)
-                  : undefined
-                const resumenPago = resumenPagoCorte(c, pagos)
-                const atrasado = corteAtrasado(c, hoy)
-                const enviadas = c.seguimiento?.enviadas ?? cantidad
-                const entregadas = c.seguimiento?.entregadas ?? 0
-
-                return (
-                  <tr key={c.id} className="transition-colors hover:bg-stone-50/80">
-                    <td className="px-4 py-2.5">
-                      <div className="font-mono text-sm font-semibold text-stone-900">
-                        {c.codigo}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-stone-500">
-                        <span>{formatDate(c.fecha)}</span>
-                        {atrasado && (
-                          <span
-                            title={`Entrega prometida: ${formatDate(c.fechaEntregaPrometida)}`}
-                            className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700"
-                          >
-                            Atrasado
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-2.5">
-                      <div className="text-sm font-medium text-stone-900">{c.modeloNombre}</div>
-                      <select
-                        aria-label={`Taller del corte ${c.codigo}`}
-                        value={c.tallerId || ''}
-                        onChange={(e) => {
-                          const tId = e.target.value
-                          const tObj = talleres.find((t) => t.id === tId)
-                          assignTallerCorte(
-                            c.id,
-                            tId,
-                            tObj ? tObj.nombre : 'Sin asignar',
-                          )
-                        }}
-                        className={`mt-1 h-7 w-full max-w-[190px] rounded border px-1.5 text-xs font-medium transition-colors focus:border-amber-600 focus:outline-none ${
-                          sinTaller
-                            ? 'border-amber-300 bg-amber-50 font-semibold text-amber-900'
-                            : 'border-stone-300 bg-white text-stone-900'
-                        }`}
-                        style={colorTaller ? estiloTallerSeleccionado(colorTaller) : undefined}
-                      >
-                        <option value="">-- Asignar taller --</option>
-                        {talleres.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.nombre}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-
-                    <td className={tdRight}>
-                      <div className="font-semibold">{cantidad}</div>
-                      <div className="text-[10px] text-stone-400">
-                        Ent. {entregadas}/{enviadas}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <span className="text-[11px] text-stone-400">$</span>
-                        <input
-                          type="number"
-                          min="0"
-                          aria-label={`Precio por prenda del corte ${c.codigo}`}
-                          value={c.precioPorPrenda || ''}
-                          onChange={(e) => {
-                            const p = Math.max(0, Number(e.target.value) || 0)
-                            assignTallerCorte(c.id, c.tallerId, c.tallerNombre, p)
-                          }}
-                          className="h-7 w-16 rounded border border-stone-300 bg-white px-1.5 text-right text-xs font-medium text-stone-900 focus:border-amber-600 focus:outline-none"
-                        />
-                      </div>
-                      <div className="mt-1 text-[10px] text-stone-400">
-                        Total{' '}
-                        <span className="font-semibold text-stone-800">
-                          <Money value={totalTaller} />
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-2.5">
-                      <select
-                        aria-label={`Estado del corte ${c.codigo}`}
-                        value={c.estado}
-                        onChange={(e) =>
-                          changeEstadoCorte(c.id, e.target.value as EstadoCorte)
-                        }
-                        className={`cursor-pointer rounded-full border h-9 px-2.5 text-xs font-semibold transition-colors focus:outline-none ${
-                          ESTADO_STYLES[c.estado] || 'bg-stone-100 text-stone-800'
-                        }`}
-                      >
-                        {ESTADOS_CORTE.map((e) => (
-                          <option key={e.value} value={e.value}>
-                            {e.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-
-                    <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                            ESTADO_PAGO_STYLES[resumenPago.estado]
-                          }`}
-                        >
-                          {ESTADO_PAGO_LABEL[resumenPago.estado]}
-                        </span>
-                        {resumenPago.saldo > 0 ? (
-                          <span className="text-[11px] font-semibold text-amber-800">
-                            Debe <Money value={resumenPago.saldo} />
-                          </span>
-                        ) : resumenPago.saldo < 0 ? (
-                          <span className="text-[11px] font-semibold text-emerald-700">
-                            A favor <Money value={-resumenPago.saldo} />
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-stone-400">Sin saldo</span>
-                        )}
-                      </div>
-                      <div className="mt-1 text-[10px] text-stone-400">
-                        Pagado <Money value={resumenPago.pagado} />
-                      </div>
-                      {sinTaller ? (
-                        <div className="mt-1 text-[11px] text-amber-700">Asigná taller</div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/pagos?corte=${encodeURIComponent(c.id)}`)
-                          }
-                          className="mt-1 text-[11px] font-semibold text-emerald-700 hover:underline"
-                        >
-                          {resumenPago.saldo > 0 ? 'Registrar pago' : 'Ver pagos'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
       </div>
 
       <NuevoCorteModal
         open={openModal}
-        codigoSugerido={nextCodigo}
+        codigoSugerido={siguienteCodigo(
+          'C',
+          cortes.map((c) => c.codigo),
+        )}
         onClose={() => setOpenModal(false)}
         onSave={(nuevo) => addCorte(nuevo)}
       />

@@ -82,7 +82,6 @@ export function ArticulosPage() {
 
   const esTelaActiva = (nombre: string) => clavesTelas.has(nombre.trim().toLowerCase())
 
-  // Multi-selección: se muestran los artículos que usan ALGUNA de las telas elegidas.
   const toggleTela = (nombre: string) => {
     const key = nombre.trim().toLowerCase()
     if (!key) return
@@ -300,12 +299,12 @@ export function ArticulosPage() {
             </span>
           </div>
 
-          <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
+          <div className="mt-1.5 min-w-0">
             <div className="truncate text-sm font-semibold text-stone-900">
               {nombre}
             </div>
             {telasResumen.length > 0 && (
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1">
                 {telasResumen.map((t) => (
                   <TelaTag
                     key={t.key}
@@ -428,29 +427,9 @@ export function ArticulosPage() {
         </div>
       </div>
 
-            {/* Tags seleccionados + resumen compacto */}
-      {(telasSeleccionadas.length > 0 || talleresSeleccionados.length > 0) && (
+            {/* Talleres seleccionados + resumen compacto */}
+      {talleresSeleccionados.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2 sm:p-2.5">
-          {telasSeleccionadas.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                Telas
-              </span>
-              {telasSeleccionadas.map((nombre) => (
-                <button
-                  key={nombre.trim().toLowerCase()}
-                  type="button"
-                  title={`Quitar ${nombre} del filtro`}
-                  onClick={() => toggleTela(nombre)}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
-                >
-                  <span className="min-w-0">{nombre}</span>
-                  <span className="shrink-0 text-[10px]" aria-hidden="true">x</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {talleresSeleccionados.length > 0 && (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
                 Talleres
@@ -467,8 +446,7 @@ export function ArticulosPage() {
                   <span className="shrink-0 text-[10px]" aria-hidden="true">x</span>
                 </button>
               ))}
-            </div>
-          )}
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <span className="whitespace-nowrap text-[11px] text-amber-800/80">
               <strong className="font-semibold text-amber-900">{kpis.totalArticulos}</strong>{' '}

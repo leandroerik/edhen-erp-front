@@ -1,129 +1,49 @@
-# AGENTS.md — edhen-erp-front
+# AGENTS.md (edhen-erp-front)
 
-Textile-manufacturing ERP (Spanish UI): standalone React 19 + TypeScript + Vite 8 SPA. Its
-backend is **Google Apps Script + Google Sheets**, not the sibling `edhen-pos-back` Spring app.
-`../AGENTS.md` is stale for this folder: it is a normal tracked repo, not mock-only/untracked.
-
-`README.md` is inherited from the POS project and is wrong here (mentions H2, Lucide, backend
-folders). Trust `package.json`, `vite.config.ts`, and `src/`.
+Standalone React/TS/Vite SPA (Spanish UI, textile ERP); backend is **Google Apps Script + Google Sheets**, not sibling `edhen-pos-back`. `README.md` (POS docs) and `../AGENTS.md` (claims build fails, calls GAS README reliable) are stale — trust `package.json`, `vite.config.ts`, `src/`.
 
 ## Commands (verified)
 
 ```powershell
-.\run.bat              # npm install if needed, then npm run dev -> :5173
+.\run.bat              # npm install if node_modules missing, then npm run dev (http://localhost:5173)
 npm run dev
-npx tsc -b             # real typecheck; `npx tsc --noEmit` checks nothing (solution-style tsconfig)
-npm run build          # tsc -b && vite build (succeeds; warns about a >500 kB chunk)
-npm run lint           # always fails today, see below
+npx tsc -b             # real typecheck (tsc --noEmit does nothing with this solution-style tsconfig)
+npm run build          # tsc -b && vite build (warns if chunk >500kB)
+npm run lint           # currently broken (see note); use npx tsc -b to verify TS changes
+npm run deploy         # builds and pushes gh-pages; prefer CI deploy below
 ```
 
-- `npm run lint` fails before linting (exit 2): `eslint.config.js:15` passes
-  `reactHooks.configs['recommended-latest']` (legacy array-style `plugins`) into ESLint 10 flat
-  config. Verify changes with `npx tsc -b`; fixing lint is a separate change.
-- `tsconfig.app.json` is strict beyond default: `noUnusedLocals`, `noUnusedParameters`, and
-  `verbatimModuleSyntax` are on, so unused imports/params fail the build and type-only imports
-  must use `import type` (or inline `type`) — the codebase follows this. No path aliases; imports
-  are relative and may keep the `.tsx` extension (e.g. `./App.tsx`).
-- There is no test runner, test script, or test file. CI uses Node 22.
-- Push to `main` deploys via `.github/workflows/deploy.yml` (`npm ci` + `npm run build` with the
-  `VITE_API_URL` repo variable, copies `index.html` to `404.html`, deploys Pages). `npm run deploy`
-  also exists but pushes a `gh-pages` branch; prefer the workflow.
-- `.env.development` is tracked on purpose and holds the default GAS URL. `.gitignore` ignores
-  `node_modules`, `dist`, `*.local`, `.env`, and `.DS_Store`.
+- `npm run lint` fails before linting: `eslint.config.js` passes `reactHooks.configs['recommended-latest']` (legacy array-style plugins) into ESLint 10 flat config. Fixing lint is separate work.
+- TS (`tsconfig.app.json`): strict + `noUnusedLocals`, `noUnusedParameters`, `verbatimModuleSyntax`. Unused imports/params fail build; use `import type` / inline `type`. No path aliases; relative imports may include `.tsx` (e.g. `./App.tsx`). CRLF/LF mixed in tree - match the file you edit.
+- No test runner, no test script, no test files.
+- CI: push to `main` runs `.github/workflows/deploy.yml` (Node 22, `npm ci`, build with repo var `VITE_API_URL`, copies `index.html` -> `404.html`, deploys Pages). Prefer this over `npm run deploy`.
+- Env: `.env.development` is tracked (default GAS URL); don't commit `dist/` or local `.env`.
 
-## Architecture / data flow
+## Architecture (high signal)
 
-- `src/main.tsx` mounts `BrowserRouter` with `basename={import.meta.env.BASE_URL}` and
-  `ErpStoreProvider`. `src/App.tsx` routes `/resumen`, `/rollos`, `/articulos`, `/carga-capas`,
-  `/cortes`, `/talleres`, `/pagos`, `/ajustes`; `/`, `/stock`, and unknown paths redirect to
-  `/resumen`.
-- Deep links open detail modals via query params: `/articulos?articulo=<id|codigo>`,
-  `/carga-capas?encimada=<id|codigo>` (carga-capas = Encimadas), `/talleres?taller=<id|nombre>`,
-  and `/pagos?corte=<corteId>` (used from Resumen). `ArticulosPage` search/tela/taller filters
-  are client-side; its metric cards derive from the filtered list, not stored.
-- Feature code lives in `src/features/<dominio>/{pages,components}`; reusable UI in
-  `src/shared/{layout,components}`. There is no features barrel or shared API layer beyond
-  `gasClient.ts`.
-- Business state lives in `src/data/erpStore.tsx` (`useErpStore`). On boot it reads localStorage
-  `edhen_erp_data_v1`, falls back to `src/data/mock.ts` demo data per entity, then asynchronously
-  replaces **non-empty** arrays from Sheets.
-- Writes are local-first and fire-and-forget: mutations update state then call `postGasAction`
-  (batched via `postGasBatch` where available); failures only log. "Sincronizar Sheets" pulls
-  `?action=bootstrap` and **overwrites** local state — it never pushes. Manual sync also accepts
-  empty arrays, so syncing can clear an entity that is empty in Sheets.
-- `refrescarComprasDesdeSheets()` fetches bootstrap but applies only `compras` (no-op when Sheets
-  returns none), for refreshing prices/metrajes without a full sync; `sincronizarPreciosEncimada()`
-  pushes recalculated prices/metrajes back onto the source `Encimada` via `guardarEncimada`.
-- `src/api/client.ts` (axios) is unused dead code. All HTTP is `fetch` in `gasClient.ts`; do not
-  add calls to `client.ts`. Writes POST JSON with `Content-Type: text/plain;charset=utf-8` on
-  purpose to skip the CORS preflight — keep that convention for new GAS calls.
-- GAS URL resolution: localStorage `edhen_erp_gas_url` → `VITE_API_URL` → hardcoded
-  `DEFAULT_GAS_URL` in `gasClient.ts`. Ajustes can override it per browser.
-- Ajustes backup/restore, "limpiar todo", and "restablecer demo" only change local state +
-  localStorage; they do **not** write to Sheets (restore can still trigger the auto-Corte effect
-  below). A later sync or reload re-imports Sheet data.
-- Fabric/color/model selects are hardcoded from `src/data/mock.ts` (`mockTelas`, `mockColores`,
-  `mockModelos`). The Sheets backend has no catalog tabs (only Articulos, Cortes, Encimadas,
-  Compras, Talleres, Pagos_Talleres, Proveedores), so adding a tela/color/modelo requires editing
-  code. Display-only helpers derive from data instead: `telasUnicas` dedupes telas from records
-  for tables/filters, and `colorSwatchClass` maps a color name to a Tailwind swatch class.
-- `src/data/mock.ts` is misnamed: besides demo data it also holds the runtime stock logic
-  (`stockDesdeCompras`, `usosStockDesdeDatos`, `mockStock`). Look there, not in
-  `src/utils/stock.ts`, when changing stock derivation.
-- Styling is Tailwind v4 through `@tailwindcss/vite`; global CSS is `src/index.css`
-  (`@import "tailwindcss"`). There is no `tailwind.config.js`. UI copy is Spanish; reuse
-  `formatARS` for money and `fechaISO`/`toISODate` for dates. Shared TS types live in
-  `src/types/index.ts`.
-- Shared helpers live in `src/utils/` (`format`, `stock`, `codigos`, `orden`, `talleres`, `telas`,
-  `colores`, `export`). `utils/export.ts` powers CSV downloads; `features/articulos/exportArticulosPos.ts`
-  and `features/resumen/exportStockPos.ts` build POS-import CSVs. `features/pagos/pagos.utils.ts`
-  derives payment balances/estados; `features/articulos/stockRollos.ts` builds roll options and
-  falls back to `mockStock` when there are no compras. `features/carga-capas/resumenEncimada.ts`
-  draws a remito-style PNG via `<canvas>` (logo + brand header + model blocks listing talles and
-  color/prendas + big total, optional model subset) for the share/download modal; it uses Web Share API with a
-  download fallback. Branding lives in `marcaLocal.ts` (localStorage `edhen_erp_marca_local`) and is
-  editable from `MarcaLocalModal` inside the share modal.
+- Entry: `src/main.tsx` wraps `BrowserRouter` (`basename={import.meta.env.BASE_URL}`) + `ErpStoreProvider`. Routes in `src/App.tsx`: `/resumen`, `/rollos`, `/articulos`, `/carga-capas`, `/cortes`, `/talleres`, `/pagos`, `/ajustes`; `/`, `/stock`, `*` -> `/resumen`.
+- Deep links (query params): `/articulos?articulo=<id|codigo>`, `/carga-capas?encimada=<id|codigo>`, `/talleres?taller=<id|nombre>`, `/pagos?corte=<corteId>`. `ArticulosPage` filters are client-side; metric cards derive from filtered list.
+- Layout: `src/features/<dominio>/{pages,components}`, shared UI in `src/shared/{layout,components}`. No feature barrel/shared API layer beyond `gasClient.ts`.
+- State/data: `src/data/erpStore.tsx` (`useErpStore`). Boot: localStorage `edhen_erp_data_v1` -> demo fallback in `src/data/mock.ts` (per entity) -> async bootstrap hydrates only **non-empty** arrays. Writes are local-first + fire-and-forget via `postGasAction` (`postGasBatch` when available); failures only log. "Sincronizar Sheets" (`?action=bootstrap`) **overwrites local state** for any present array (can clear entities) and also pushes side effects: provider-ID migration + ART/ENC code renumbering fixes. `refrescarComprasDesdeSheets()` updates only `compras` when Sheets returns non-empty; `sincronizarPreciosEncimada()` pushes recalced precios/metrajes to source Encimada.
+- HTTP: `src/api/client.ts` is unused dead code (axios). All real requests use `fetch` in `src/api/gasClient.ts`. POST uses `Content-Type: text/plain;charset=utf-8` to avoid CORS preflight - keep for new GAS calls.
+- GAS URL resolution: localStorage `edhen_erp_gas_url` -> `VITE_API_URL` -> hardcoded `DEFAULT_GAS_URL` in `gasClient.ts` (Ajustes can override per browser).
+- Ajustes backup/restore/limpiar/restablecer demo affect local state + localStorage only (no Sheets writes). Restore may trigger auto-Corte effects; later sync/reload reimports.
+- Fabric/color/model selects hardcoded in `src/data/mock.ts` (`mockTelas`, `mockColores`, `mockModelos`) - Sheets has no catalog tabs. `telasUnicas` dedupes display lists; `colorSwatchClass` maps color name -> Tailwind swatch.
+- `src/data/mock.ts` also holds stock logic: `stockDesdeCompras`, `usosStockDesdeDatos`, `mockStock` (demo fallback). `src/utils/stock.ts` holds stock-level/UI helpers (`getStockInfo`, rollo formatting) - not the stock derivation.
+- Styling: Tailwind v4 via `@tailwindcss/vite`, global `src/index.css` (`@import "tailwindcss"`), no `tailwind.config.js`. UI Spanish; use `formatARS`, `fechaISO`/`toISODate`. Types in `src/types/index.ts`; helpers in `src/utils/*` (`utils/export.ts` for CSV downloads).
+- Non-obvious helper locations: `features/pagos/pagos.utils.ts` (payment balances/estados), `features/articulos/stockRollos.ts` (rollo options, falls back to `mockStock` when no compras), `features/articulos/exportArticulosPos.ts` + `features/resumen/exportStockPos.ts` (POS-import CSVs), `features/carga-capas/resumenEncimada.ts` (canvas remito PNG, Web Share API with download fallback), `features/carga-capas/marcaLocal.ts` (localStorage `edhen_erp_marca_local`, edited from `MarcaLocalModal`).
 
-## Google Sheets backend (manual deploy)
+## Google Sheets / GAS (manual)
 
-- `google-apps-script/Codigo.gs` is the live API. GET: `?action=bootstrap` (all) or per-entity
-  `articulos`/`cortes`/`compras`/`pagos`/`talleres`. POST actions: `guardarArticulo`,
-  `guardarCorte`, `guardarEncimada`, `guardarCompra`, `guardarPago`, `guardarTaller`,
-  `guardarProveedor`, `actualizarEstadoCorte`, `eliminarArticulo`, `eliminarEncimada`,
-  `eliminarTaller`, `guardarVarios` (batch; callers fall back to one-by-one if it returns false),
-  `migrarProveedores` (renumera IDs viejos `prov-<nombre>` a `prov-N` y actualiza las compras),
-  `migrarTodo`. npm never builds or tests it: paste into the Apps Script editor and redeploy the
-  Web App after changes.
-- `google-apps-script/README.md` documents first-time setup, but its tab list (line 44) is stale:
-  `Codigo.gs` creates no `Telas`/`Colores` tabs. The Web App must run as the owner with access
-  "Cualquiera" or browser fetches fail.
-- Nested objects are persisted as `<field>_json` columns and parsed back on read; IDs are
-  stringified so strict `===` comparisons work. `upsertFila` appends missing columns, but keep
-  `inicializarHojas()` and the seed script in sync so fresh sheets have the expected schema.
-- `CargarDatosReales.gs` and `src/data/datosReales.ts` are seed/import data for the tracked
-  root `2026-TEXTIL.xlsx` workbook, not runtime data. `datosReales.ts` is not imported anywhere.
+- Live API: `google-apps-script/Codigo.gs`. GET `?action=bootstrap` or per-entity (`articulos|cortes|compras|pagos|talleres`). POST actions include `guardarArticulo|guardarCorte|guardarEncimada|guardarCompra|guardarPago|guardarTaller|guardarProveedor|actualizarEstadoCorte|eliminarArticulo|eliminarEncimada|eliminarTaller|guardarVarios` (batch; callers fall back if false), `migrarProveedores`, `migrarTodo`. No npm build/test for GAS - edit in Apps Script and redeploy Web App (must run as owner, access "Cualquiera"). `google-apps-script/README.md` tab list is stale (no Telas/Colores tabs).
+- Nested objects stored as `<field>_json`; IDs stringified. Keep `inicializarHojas()`/seeds in sync when schema changes. `CargarDatosReales.gs` and `src/data/datosReales.ts` are seed/import for root `2026-TEXTIL.xlsx` (not runtime; `datosReales.ts` not imported).
 
-## Non-obvious behavior to preserve
+## Non-obvious invariants (preserve)
 
-- Stock is never stored; derive it via
-  `stockDesdeCompras(compras, usosStockDesdeDatos(encimadas, articulos))`. Lotes are keyed
-  `${compra.codigo}-${lote.id}`; usage without a matching lote is applied FIFO by tela/color,
-  oldest `compra.fecha` first. `mockStock` is only the demo-data fallback.
-- `saveEncimada` regenerates/updates the `Articulo`s linked to that encimada (`encimadaId` +
-  `encimadaItemId`) and pushes them to Sheets; deleting an encimada renumbers the rest.
-- `erpStore` renumbers `ART-`/`ENC-` codes consecutively on delete/sync
-  (`normalizarCodigos` + `renumerarConsecutivos`) and repairs descriptions like
-  `Encimada ENC-…`. `addArticulo` creates a matching `Corte` only when the article has a
-  `tallerId`; an effect also auto-creates one for an article with `tallerId` but no `corteId`.
-  That effect fires after `hidratarDatos` too, so even a "local-only" backup restore can POST
-  generated cortes to Sheets. These are deliberate.
-- `deletePagoTaller` removes the payment only locally — there is no GAS delete action for pagos.
-- Provider IDs must be `prov-N`: new providers use `siguienteId('prov', …)`. Legacy slugs
-  (`prov-<nombre>`) are repaired by the `migrarProveedores` action on boot/sync, which also remaps
-  `compra.proveedorId`.
-- Dates are stored as `YYYY-MM-DD` (`fechaISO`, `toISODate`), not UTC ISO strings. Sheets returns
-  full ISO timestamps; `toISOString()` shifts the day and breaks `<input type="date">`.
-- Build `base` is `/edhen-erp-front/` (dev is `/`), and CI copies `index.html` to `404.html` for
-  SPA deep links. Do not hardcode absolute asset or route paths.
-- Sources mix CRLF and LF; match the file you edit instead of normalizing line endings.
-- Do not commit `dist/` or local `.env` files; `.env.development` is the checked-in default.
+- Stock derived only: `stockDesdeCompras(compras, usosStockDesdeDatos(encimadas, articulos))`. Lote key `${compra.codigo}-${lote.id}`; unmatched usage applied FIFO by oldest `compra.fecha`. `mockStock` only for demo.
+- `saveEncimada` regenerates/updates linked `Articulo` rows (`encimadaId`/`encimadaItemId`) and pushes to Sheets; deleting an encimada renumbers the rest.
+- `erpStore` renumbers `ART-`/`ENC-` on delete/sync (`normalizarCodigos`/`renumerarConsecutivos`) and repairs descriptions like `Encimada ENC-...`. `addArticulo` creates a Corte only if it has `tallerId`; an effect also auto-creates one when article has `tallerId` but no `corteId` (runs after hydrate, so restore can POST generated cortes). Deliberate.
+- `deletePagoTaller` POSTs `eliminarPago` to GAS; `updatePagoTaller` reuses `guardarPago` (upsert) for edits. Requires redeploying `Codigo.gs` for delete to persist in Sheets.
+- Provider IDs `prov-N` (`siguienteId('prov',...)`); legacy `prov-<nombre>` repaired by `migrarProveedores` (remaps compras).
+- Dates are `YYYY-MM-DD` via `fechaISO`/`toISODate`; Sheets ISO timestamps can break `<input type="date">` if mishandled.
+- Build base `/edhen-erp-front/` (dev `/`), CI writes `404.html` for SPA routes - do not hardcode absolute asset/route paths.

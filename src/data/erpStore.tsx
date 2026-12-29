@@ -154,6 +154,7 @@ interface ErpStore {
   changeEstadoCorte: (corteId: string, nuevoEstado: EstadoCorte) => void
   assignTallerCorte: (corteId: string, tallerId: string, tallerNombre: string, precioPorPrenda?: number) => void
   addPagoTaller: (pago: PagoTaller) => void
+  updatePagoTaller: (pago: PagoTaller) => void
   deletePagoTaller: (pagoId: string) => void
   resetearADemo: () => void
   limpiarTodo: () => void
@@ -1089,8 +1090,14 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
     postGasAction('guardarPago', pago)
   }
 
+  const updatePagoTaller = (pago: PagoTaller) => {
+    setPagos((prev) => prev.map((actual) => (actual.id === pago.id ? pago : actual)))
+    postGasAction('guardarPago', pago)
+  }
+
   const deletePagoTaller = (pagoId: string) => {
     setPagos((prev) => prev.filter((pago) => pago.id !== pagoId))
+    postGasAction('eliminarPago', { id: pagoId })
   }
 
   const saveTaller = (taller: Taller) => {
@@ -1232,6 +1239,7 @@ export function ErpStoreProvider({ children }: { children: ReactNode }) {
         changeEstadoCorte,
         assignTallerCorte,
         addPagoTaller,
+        updatePagoTaller,
         deletePagoTaller,
         resetearADemo,
         limpiarTodo,

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Money } from '../../../shared/components/Money'
 import { Pagination } from '../../../shared/components/Pagination'
+import { ProveedorTag } from '../../../shared/components/ProveedorTag'
 import { formatARS } from '../../../utils/format'
 import { formatCantidad, formatRollos, getStockInfo } from '../../../utils/stock'
 import { stockDesdeCompras, usosStockDesdeDatos } from '../../../data/mock'
@@ -299,12 +300,21 @@ export function ResumenPage() {
           Number(art.gananciaTotal) ||
           (Number(art.gananciaUnitaria) || precioVenta - costoUnitario) * cantidad
 
+        const costoTela = Number(art.costoTelaTotalUsado) || 0
+        const costoTaller = (Number(art.manoObra) || 0) * cantidad
+        const costoVarios = Number(art.aviosTotales) || 0
+        const costoTotal =
+          Number(art.costoTotalProduccion) || costoTela + costoTaller + costoVarios || costoUnitario * cantidad
+
         return {
           ...art,
           cantidad,
           precioVenta,
           costoUnitario,
-          costoTotal: costoUnitario * cantidad,
+          costoTela,
+          costoTaller,
+          costoVarios,
+          costoTotal,
           gananciaTotal,
         }
       })
@@ -322,9 +332,12 @@ export function ResumenPage() {
         (acc, p) => ({
           venta: acc.venta + p.precioVenta * p.cantidad,
           costo: acc.costo + p.costoTotal,
+          costoTela: acc.costoTela + (p.costoTela || 0),
+          costoTaller: acc.costoTaller + (p.costoTaller || 0),
+          costoVarios: acc.costoVarios + (p.costoVarios || 0),
           ganancia: acc.ganancia + p.gananciaTotal,
         }),
-        { venta: 0, costo: 0, ganancia: 0 },
+        { venta: 0, costo: 0, costoTela: 0, costoTaller: 0, costoVarios: 0, ganancia: 0 },
       ),
     [productosResumen],
   )
@@ -373,23 +386,47 @@ export function ResumenPage() {
     )
   }, [productosFiltrados])
 
-  const [productosAbiertos, setProductosAbiertos] = useState(true)
+  const [seccionActiva, setSeccionActiva] = useState<'productos' | 'stock' | 'rentabilidad'>('productos')
+  const [costosAbierto, setCostosAbierto] = useState(false)
 
   // Filtros de disponibilidad por tela
   const [busqueda, setBusqueda] = useState('')
   const [ocultarAgotadas, setOcultarAgotadas] = useState(() => esPantallaMobile())
+  const [proveedoresStockFiltro, setProveedoresStockFiltro] = useState<string[]>([])
   const [paginaStock, setPaginaStock] = useState(1)
   const [filasStock, setFilasStock] = useState(FILAS_POR_PAGINA)
 
   const texto = busqueda.trim().toLowerCase()
 
+  const proveedorPorTela = useMemo(() => {
+    const mapa = new Map<string, string>()
+    for (const compra of compras) {
+      const key = normalizarNombreTela(compra.telaNombre || '')
+      const prov = (compra.proveedorNombre || '').trim()
+      if (key && prov && !mapa.has(key)) mapa.set(key, prov)
+    }
+    return mapa
+  }, [compras])
+
+  const proveedoresStock = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of stockPorTela) {
+      const prov = proveedorPorTela.get(normalizarNombreTela(item.telaNombre)) || ''
+      if (prov) set.add(prov)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'))
+  }, [stockPorTela, proveedorPorTela])
+
   const stockFiltrado = useMemo(() => {
     return stockPorTela
       .filter((s) => {
         if (ocultarAgotadas && s.info.nivel === 'AGOTADO') return false
+        const prov = proveedorPorTela.get(normalizarNombreTela(s.telaNombre)) || ''
+        if (proveedoresStockFiltro.length > 0 && !proveedoresStockFiltro.includes(prov)) return false
         if (!texto) return true
         return s.telaNombre.toLowerCase().includes(texto) ||
-          s.coloresNombres.some((c) => c.toLowerCase().includes(texto))
+          s.coloresNombres.some((c) => c.toLowerCase().includes(texto)) ||
+          prov.toLowerCase().includes(texto)
       })
       .sort((a, b) => {
         // Orden de carga descendente: lo último cargado aparece primero.
@@ -397,9 +434,15 @@ export function ResumenPage() {
         if (diff !== 0) return diff
         return a.telaNombre.localeCompare(b.telaNombre)
       })
-  }, [stockPorTela, ocultarAgotadas, texto])
+  }, [stockPorTela, ocultarAgotadas, texto, proveedoresStockFiltro, proveedorPorTela])
 
   const [telaDetalle, setTelaDetalle] = useState<StockGeneralTela | null>(null)
+
+  const inversionFiltrada = useMemo(
+    () => stockFiltrado.reduce((acc, t) => acc + t.valorizadoPesos, 0),
+    [stockFiltrado],
+  )
+
 
   const totalPaginasStock = Math.max(1, Math.ceil(stockFiltrado.length / filasStock))
   const paginaStockActual = Math.min(Math.max(1, paginaStock), totalPaginasStock)
@@ -693,20 +736,23 @@ export function ResumenPage() {
 
         {/* Costos */}
         <div
-          className={`relative rounded-xl border border-t-2 border-stone-200 border-t-amber-600/70 bg-white p-3 shadow-sm sm:p-3.5 ${
+          className={`relative rounded-xl border border-t-2 border-stone-200 border-t-amber-600/70 bg-white p-3 shadow-sm transition-colors hover:border-amber-300 sm:p-3.5 ${
             kpiVisible('costos') ? '' : 'hidden'
           }`}
         >
           <OcultarKpiButton label="Costos" onClick={() => ocultarKpi('costos')} />
-          <div className="pr-6 text-xs font-medium text-stone-500">Costos</div>
-          <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
-            <Money value={totalesGlobales.costo} />
-          </div>
-          {kpiVisible('dolar') && (
-            <div className="mt-0.5 text-xs text-stone-500">
-              USD ≈ ${(totalesGlobales.costo / (cotizacionDolar || 1)).toFixed(0)}
+          <button type="button" onClick={() => setCostosAbierto(true)} className="block w-full text-left" title="Ver detalle de costos">
+            <div className="pr-6 text-xs font-medium text-stone-500">Costos</div>
+            <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
+              <Money value={totalesGlobales.costo} />
             </div>
-          )}
+            {kpiVisible('dolar') && (
+              <div className="mt-0.5 text-xs text-stone-500">
+                USD ~ ${(totalesGlobales.costo / (cotizacionDolar || 1)).toFixed(0)}
+              </div>
+            )}
+            <div className="mt-1.5 text-[11px] font-medium text-amber-700">Ver detalle</div>
+          </button>
         </div>
 
         {/* Ganancia */}
@@ -834,32 +880,46 @@ export function ResumenPage() {
         </div>
       </div>
 
-      {/* Productos: cantidad y precios (desplegable) */}
       <div className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <button
-          type="button"
-          onClick={() => setProductosAbiertos((abierto) => !abierto)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
-        >
-          <h2 className="text-base font-semibold text-stone-900">Productos</h2>
-          <div className="flex shrink-0 items-center gap-2 text-xs">
+        <div className="border-b border-stone-200 px-3 pt-3 sm:px-4">
+          <div className="flex gap-1 overflow-x-auto">
+            {([
+              { id: 'productos' as const, label: 'Productos' },
+              { id: 'stock' as const, label: 'Disponibilidad de telas' },
+              { id: 'rentabilidad' as const, label: 'Rentabilidad por tela' },
+            ]).map((tab) => {
+              const activa = seccionActiva === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSeccionActiva(tab.id)}
+                  className={`shrink-0 rounded-t-md border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                    activa ? 'border-amber-600 text-amber-800' : 'border-transparent text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {seccionActiva === 'productos' && (
+        <div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div>
+              <h2 className="text-base font-semibold text-stone-900">Productos</h2>
+              <p className="mt-0.5 text-xs text-stone-500">Cantidad y precios por producto.</p>
+            </div>
             <span
-              title={`${(telasSeleccionadas.length > 0
-                ? totalesSeleccion.prendas
-                : totalPrendas
-              ).toLocaleString('es-AR')} prendas`}
-              className="rounded-full bg-stone-100 px-2 py-0.5 font-semibold text-stone-700"
+              title={`${(telasSeleccionadas.length > 0 ? totalesSeleccion.prendas : totalPrendas).toLocaleString('es-AR')} prendas`}
+              className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700"
             >
-              {productosFiltrados.length}{' '}
-              {productosFiltrados.length === 1 ? 'artículo' : 'artículos'}
-            </span>
-            <span className="font-medium text-amber-700">
-              {productosAbiertos ? 'Ocultar' : 'Ver'}
+              {productosFiltrados.length} {productosFiltrados.length === 1 ? 'artículo' : 'artículos'}
             </span>
           </div>
-        </button>
 
-        {productosAbiertos && (
           <>
             {/* Totales de las telas seleccionadas desde los productos */}
             {telasSeleccionadas.length > 0 && (
@@ -1090,16 +1150,20 @@ export function ResumenPage() {
             </div>
 
           </>
+        </div>
         )}
-      </div>
 
-      {/* Disponibilidad de telas */}
-      <div className="space-y-3">
+        {seccionActiva === 'stock' && (
+        <div className="space-y-3 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-stone-900">Disponibilidad de telas</h2>
             <p className="mt-0.5 text-xs text-stone-500">
               Stock disponible por tipo de tela, de mayor a menor.
+            </p>
+            <p className="mt-1 text-xs text-stone-500">
+              Inversión en tela (filtro actual): <span className="font-semibold tabular-nums text-stone-800"><Money value={inversionFiltrada} /></span>
+              <span className="text-stone-400"> · {stockFiltrado.length} {stockFiltrado.length === 1 ? 'tela' : 'telas'}</span>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1134,6 +1198,18 @@ export function ResumenPage() {
           </div>
         </div>
 
+        {proveedoresStock.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-stone-500">Proveedor:</span>
+            <button type="button" onClick={() => setProveedoresStockFiltro([])} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${proveedoresStockFiltro.length === 0 ? 'bg-amber-700 text-white' : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-50'}`}>Todos</button>
+            {proveedoresStock.map((prov) => {
+              const activaProv = proveedoresStockFiltro.includes(prov)
+              return <ProveedorTag key={prov} nombre={prov} active={activaProv} onClick={() => setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((p) => p !== prov) : [...prev, prov])} />
+            })}
+            {proveedoresStockFiltro.length > 0 && <button type="button" onClick={() => setProveedoresStockFiltro([])} className="text-[11px] font-medium text-stone-500 underline underline-offset-2 hover:text-stone-800">Limpiar</button>}
+          </div>
+        )}
+
         {/* Vista Mobile: Tarjetas de disponibilidad */}
         <div className="grid gap-2.5 sm:grid-cols-2 md:hidden">
           {stockPaginado.length === 0 ? (
@@ -1158,6 +1234,12 @@ export function ResumenPage() {
                       <div className="truncate text-sm font-semibold text-stone-900">
                         {item.telaNombre}
                       </div>
+                      {(() => {
+                        const prov = proveedorPorTela.get(normalizarNombreTela(item.telaNombre)) || ''
+                        if (!prov) return null
+                        const activaProv = proveedoresStockFiltro.includes(prov)
+                        return <div className="mt-1"><ProveedorTag nombre={prov} active={activaProv} onClick={(e) => { e.stopPropagation(); setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov]) }} className="max-w-full" /></div>
+                      })()}
                       <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
                         {formatCantidad(item.disponibleCantidad, item.unidad)}
                       </div>
@@ -1201,6 +1283,7 @@ export function ResumenPage() {
             <thead className="bg-stone-50">
               <tr>
                 <th className={`${th} text-left`}>Tela</th>
+                <th className={`${th} text-left`}>Proveedor</th>
                 <th className={`${th} text-left`}>Estado</th>
                 <th className={thRight}>Disponible</th>
                 <th className={thRight}>Rollos disp.</th>
@@ -1209,7 +1292,7 @@ export function ResumenPage() {
             <tbody className="divide-y divide-stone-100">
               {stockPaginado.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-12 text-center text-sm text-stone-400">
+                  <td colSpan={5} className="px-4 py-12 text-center text-sm text-stone-400">
                     No se encontraron telas con los filtros aplicados.
                   </td>
                 </tr>
@@ -1232,6 +1315,14 @@ export function ResumenPage() {
                           {item.coloresCount}{' '}
                           {item.coloresCount === 1 ? 'color con stock' : 'colores con stock'}
                         </div>
+                      </td>
+                      <td className={td}>
+                        {(() => {
+                          const prov = proveedorPorTela.get(normalizarNombreTela(item.telaNombre)) || ''
+                          if (!prov) return <span className="text-xs text-stone-400">-</span>
+                          const activaProv = proveedoresStockFiltro.includes(prov)
+                          return <ProveedorTag nombre={prov} active={activaProv} onClick={() => setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov])} />
+                        })()}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
@@ -1278,10 +1369,11 @@ export function ResumenPage() {
             itemLabel="telas"
           />
         </div>
-      </div>
+        </div>
+        )}
 
-      {/* Gráfico: rentabilidad por tela comprada */}
-      <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+        {seccionActiva === 'rentabilidad' && (
+      <div className="p-4 sm:p-5">
         <div className="flex flex-col gap-3 border-b border-stone-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-stone-900">
@@ -1649,6 +1741,42 @@ export function ResumenPage() {
           </div>
         )}
       </div>
+        )}
+      </div>
+
+      {costosAbierto && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => setCostosAbierto(false)} role="dialog" aria-modal="true" aria-label="Detalle de costos">
+          <div className="w-full overflow-hidden rounded-t-2xl bg-white shadow-xl pb-[env(safe-area-inset-bottom)] sm:max-w-sm sm:rounded-xl sm:pb-0" onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 sm:hidden" />
+            <div className="flex items-start justify-between gap-2 border-b border-stone-200 px-4 py-3 sm:px-5">
+              <div>
+                <h2 className="text-base font-semibold text-stone-900">Detalle de costos</h2>
+                <p className="mt-0.5 text-xs text-stone-500">Costo total de producción</p>
+              </div>
+              <button type="button" onClick={() => setCostosAbierto(false)} aria-label="Cerrar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700">✕</button>
+            </div>
+            <div className="space-y-2.5 px-4 py-3 sm:px-5 sm:py-4">
+              {[
+                { label: 'Costo tela', value: totalesGlobales.costoTela || 0, hint: 'Tela usada' },
+                { label: 'Costo varios', value: totalesGlobales.costoVarios || 0, hint: 'Avíos y otros' },
+                { label: 'Costo taller', value: totalesGlobales.costoTaller || 0, hint: 'Mano de obra' },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-stone-700">{item.label}</div>
+                    <div className="text-[11px] text-stone-400">{item.hint}</div>
+                  </div>
+                  <div className="shrink-0 text-sm font-semibold tabular-nums text-stone-900"><Money value={item.value} /></div>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                <span className="text-xs font-semibold text-amber-900">Total</span>
+                <span className="text-base font-bold tabular-nums text-amber-950"><Money value={totalesGlobales.costo} /></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {telaDetalle && (
         <DisponibilidadTelaModal

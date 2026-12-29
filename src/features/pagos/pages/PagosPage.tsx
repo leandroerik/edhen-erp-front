@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../../shared/components/Button'
+import { ConfirmModal } from '../../../shared/components/ConfirmModal'
 import { Money } from '../../../shared/components/Money'
 import { formatDate } from '../../../utils/format'
 import { useErpStore } from '../../../data/erpStore'
 import { ordenarPorFechaYCodigoDesc } from '../../../utils/orden'
-import type { Corte } from '../../../types'
+import type { Corte, PagoTaller } from '../../../types'
 import type { EstadoPagoCorte, ResumenPagoCorte } from '../pagos.utils'
 import {
   ESTADO_PAGO_LABEL,
@@ -58,7 +59,7 @@ interface GrupoTaller {
 }
 
 export function PagosPage() {
-  const { cortes, pagos, addPagoTaller, deletePagoTaller } = useErpStore()
+  const { cortes, pagos, addPagoTaller, updatePagoTaller, deletePagoTaller } = useErpStore()
   const [searchParams, setSearchParams] = useSearchParams()
   const corteParam = searchParams.get('corte') ?? undefined
   const [busqueda, setBusqueda] = useState('')
@@ -72,6 +73,8 @@ export function PagosPage() {
   const [corteSeleccionado, setCorteSeleccionado] = useState<string | undefined>(
     () => corteParam,
   )
+  const [pagoEditando, setPagoEditando] = useState<PagoTaller | undefined>()
+  const [pagoAEliminar, setPagoAEliminar] = useState<PagoTaller | undefined>()
 
   const cortesPagables = ordenarPorFechaYCodigoDesc(
     cortes.filter((corte) => corte.tallerId && corte.tallerId !== 'sin-taller'),
@@ -168,13 +171,21 @@ export function PagosPage() {
   }
 
   const abrirPago = (corteId?: string) => {
+    setPagoEditando(undefined)
     setCorteSeleccionado(corteId)
+    setModalAbierto(true)
+  }
+
+  const abrirEdicion = (pago: PagoTaller) => {
+    setPagoEditando(pago)
+    setCorteSeleccionado(undefined)
     setModalAbierto(true)
   }
 
   const cerrarPago = () => {
     setModalAbierto(false)
     setCorteSeleccionado(undefined)
+    setPagoEditando(undefined)
     if (searchParams.has('corte')) {
       const next = new URLSearchParams(searchParams)
       next.delete('corte')
@@ -182,11 +193,23 @@ export function PagosPage() {
     }
   }
 
-  const handleEliminar = (pagoId: string) => {
-    if (window.confirm('¿Eliminar este pago? El saldo del corte se recalculará.')) {
-      deletePagoTaller(pagoId)
-    }
+  const handleGuardarPago = (pago: PagoTaller) => {
+    if (pagoEditando) updatePagoTaller(pago)
+    else addPagoTaller(pago)
   }
+
+  const confirmarEliminar = () => {
+    if (pagoAEliminar) deletePagoTaller(pagoAEliminar.id)
+    setPagoAEliminar(undefined)
+  }
+
+  const cortesModal =
+    pagoEditando && !cortesPagables.some((corte) => corte.id === pagoEditando.corteId)
+      ? [
+          ...cortesPagables,
+          ...cortes.filter((corte) => corte.id === pagoEditando.corteId),
+        ]
+      : cortesPagables
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -602,7 +625,15 @@ export function PagosPage() {
                         </span>
                       </td>
                       <td className="px-4 py-2 text-center">
-                        <Button size="sm" variant="secondary" onClick={() => abrirPago(corte.id)}>
+                        <Button
+                          size="sm"
+                          variant={
+                            estado === 'PAGADO' || estado === 'A_FAVOR'
+                              ? 'secondary'
+                              : 'primary'
+                          }
+                          onClick={() => abrirPago(corte.id)}
+                        >
                           {estado === 'PAGADO' || estado === 'A_FAVOR'
                             ? 'Agregar pago'
                             : 'Registrar pago'}
@@ -620,6 +651,12 @@ export function PagosPage() {
 
       {tab === 'pagos' && (
       <div>
+        <div className="flex items-center justify-end">
+          <span className="text-xs text-stone-500">
+            {pagosFiltrados.length} pago(p) · total{' '}
+            <Money value={pagosFiltrados.reduce((acumulado, pago) => acumulado + (Number(pago.monto) || 0), 0)} />
+          </span>
+        </div>
         {/* Vista Mobile: Tarjetas de Pagos registrados */}
         <div className="mt-2 space-y-2 md:hidden md:space-y-2.5">
           {pagosFiltrados.length === 0 ? (
@@ -649,12 +686,20 @@ export function PagosPage() {
                     {pago.concepto}
                   </div>
                 )}
-                <div className="flex justify-end pt-0.5 sm:pt-1">
+                <div className="flex justify-end gap-1 pt-0.5 sm:pt-1">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 px-2.5 text-xs sm:h-7 sm:px-2"
+                    onClick={() => abrirEdicion(pago)}
+                  >
+                    Editar
+                  </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     className="h-8 px-2.5 text-xs text-red-700 hover:bg-red-50 sm:h-7 sm:px-2"
-                    onClick={() => handleEliminar(pago.id)}
+                    onClick={() => setPagoAEliminar(pago)}
                   >
                     Eliminar
                   </Button>
@@ -705,14 +750,23 @@ export function PagosPage() {
                       <Money value={pago.monto} />
                     </td>
                     <td className="px-4 py-2 text-center">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-red-700 hover:bg-red-50"
-                        onClick={() => handleEliminar(pago.id)}
-                      >
-                        Eliminar
-                      </Button>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => abrirEdicion(pago)}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-700 hover:bg-red-50"
+                          onClick={() => setPagoAEliminar(pago)}
+                        >
+                          Eliminar
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -725,14 +779,31 @@ export function PagosPage() {
 
       {modalAbierto ? (
         <RegistrarPagoModal
-          key={corteSeleccionado ?? 'nuevo'}
-          cortes={cortesPagables}
+          key={pagoEditando?.id ?? corteSeleccionado ?? 'nuevo'}
+          cortes={cortesModal}
           pagos={pagos}
           corteIdInicial={corteSeleccionado}
+          pagoInicial={pagoEditando}
           onClose={cerrarPago}
-          onSave={addPagoTaller}
+          onSave={handleGuardarPago}
         />
       ) : null}
+
+      {pagoAEliminar && (
+        <ConfirmModal
+          title="Eliminar pago"
+          description={
+            <>
+              Se eliminará el pago de <strong><Money value={pagoAEliminar.monto} /></strong> del
+              corte <strong>{pagoAEliminar.corteCodigo}</strong> ({pagoAEliminar.tallerNombre}).
+              El saldo del corte se recalculará y el cambio se guardará en Google Sheets.
+            </>
+          }
+          confirmLabel="Eliminar pago"
+          onConfirm={confirmarEliminar}
+          onClose={() => setPagoAEliminar(undefined)}
+        />
+      )}
     </div>
   )
 }
