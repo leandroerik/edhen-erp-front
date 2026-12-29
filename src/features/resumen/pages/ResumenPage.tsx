@@ -1201,12 +1201,12 @@ export function ResumenPage() {
         {proveedoresStock.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium text-stone-500">Proveedor:</span>
-            <button type="button" onClick={() => setProveedoresStockFiltro([])} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${proveedoresStockFiltro.length === 0 ? 'bg-amber-700 text-white' : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-50'}`}>Todos</button>
+            <button type="button" onClick={() => { setProveedoresStockFiltro([]); setPaginaStock(1) }} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${proveedoresStockFiltro.length === 0 ? 'bg-amber-700 text-white' : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-50'}`}>Todos</button>
             {proveedoresStock.map((prov) => {
               const activaProv = proveedoresStockFiltro.includes(prov)
-              return <ProveedorTag key={prov} nombre={prov} active={activaProv} onClick={() => setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((p) => p !== prov) : [...prev, prov])} />
+              return <ProveedorTag key={prov} nombre={prov} active={activaProv} onClick={() => { setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((p) => p !== prov) : [...prev, prov]); setPaginaStock(1) }} />
             })}
-            {proveedoresStockFiltro.length > 0 && <button type="button" onClick={() => setProveedoresStockFiltro([])} className="text-[11px] font-medium text-stone-500 underline underline-offset-2 hover:text-stone-800">Limpiar</button>}
+            {proveedoresStockFiltro.length > 0 && <button type="button" onClick={() => { setProveedoresStockFiltro([]); setPaginaStock(1) }} className="text-[11px] font-medium text-stone-500 underline underline-offset-2 hover:text-stone-800">Limpiar</button>}
           </div>
         )}
 
@@ -1223,11 +1223,13 @@ export function ResumenPage() {
                 Math.min(100, Math.round(item.info.disponiblePct * 100)),
               )
               return (
-                <button
-                  type="button"
+                <div
                   key={item.telaId}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setTelaDetalle(item)}
-                  className="rounded-xl border border-stone-200 bg-white p-3.5 text-left shadow-sm transition-colors hover:border-amber-300 hover:bg-amber-50/20 active:bg-stone-50"
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTelaDetalle(item) } }}
+                  className="cursor-pointer rounded-xl border border-stone-200 bg-white p-3.5 text-left shadow-sm transition-colors hover:border-amber-300 hover:bg-amber-50/20 active:bg-stone-50"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1238,7 +1240,7 @@ export function ResumenPage() {
                         const prov = proveedorPorTela.get(normalizarNombreTela(item.telaNombre)) || ''
                         if (!prov) return null
                         const activaProv = proveedoresStockFiltro.includes(prov)
-                        return <div className="mt-1"><ProveedorTag nombre={prov} active={activaProv} onClick={(e) => { e.stopPropagation(); setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov]) }} className="max-w-full" /></div>
+                        return <div className="mt-1"><ProveedorTag nombre={prov} active={activaProv} onClick={() => { setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov]); setPaginaStock(1) }} className="max-w-full" /></div>
                       })()}
                       <div className="mt-1 text-base font-semibold tabular-nums text-stone-900 sm:text-lg">
                         {formatCantidad(item.disponibleCantidad, item.unidad)}
@@ -1271,7 +1273,7 @@ export function ResumenPage() {
                     </span>
                     <span className="font-medium text-amber-700">Ver colores →</span>
                   </div>
-                </button>
+                </div>
               )
             })
           )}
@@ -1321,7 +1323,7 @@ export function ResumenPage() {
                           const prov = proveedorPorTela.get(normalizarNombreTela(item.telaNombre)) || ''
                           if (!prov) return <span className="text-xs text-stone-400">-</span>
                           const activaProv = proveedoresStockFiltro.includes(prov)
-                          return <ProveedorTag nombre={prov} active={activaProv} onClick={() => setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov])} />
+                          return <ProveedorTag nombre={prov} active={activaProv} onClick={() => { setProveedoresStockFiltro((prev) => prev.includes(prov) ? prev.filter((x) => x !== prov) : [...prev, prov]); setPaginaStock(1) }} />
                         })()}
                       </td>
                       <td className="px-4 py-3">
