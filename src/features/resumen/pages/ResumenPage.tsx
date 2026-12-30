@@ -45,14 +45,6 @@ function normalizarNombreTela(nombre?: string): string {
     .replace(/\s+/g, ' ')
 }
 
-function esPantallaMobile() {
-  try {
-    return window.matchMedia('(max-width: 767px)').matches
-  } catch {
-    return false
-  }
-}
-
 export interface StockGeneralTela {
   telaId: string
   telaNombre: string
@@ -386,15 +378,26 @@ export function ResumenPage() {
     )
   }, [productosFiltrados])
 
-  const [seccionActiva, setSeccionActiva] = useState<'productos' | 'stock' | 'rentabilidad'>('productos')
+  const [seccionActiva, setSeccionActiva] = useState<'productos' | 'stock' | 'rentabilidad' | 'margen'>('productos')
   const [costosAbierto, setCostosAbierto] = useState(false)
 
   // Filtros de disponibilidad por tela
   const [busqueda, setBusqueda] = useState('')
-  const [ocultarAgotadas, setOcultarAgotadas] = useState(() => esPantallaMobile())
+  const [ocultarAgotadas, setOcultarAgotadas] = useState(true)
   const [proveedoresStockFiltro, setProveedoresStockFiltro] = useState<string[]>([])
+  const [paginaProductos, setPaginaProductos] = useState(1)
+  const [filasProductos, setFilasProductos] = useState(FILAS_POR_PAGINA)
   const [paginaStock, setPaginaStock] = useState(1)
   const [filasStock, setFilasStock] = useState(FILAS_POR_PAGINA)
+
+  useEffect(() => {
+    setPaginaProductos(1)
+  }, [telasSeleccionadas, filasProductos])
+
+  const totalPaginasProductos = Math.max(1, Math.ceil(productosFiltrados.length / filasProductos))
+  const paginaProductosActual = Math.min(Math.max(1, paginaProductos), totalPaginasProductos)
+  const indiceProductos = (paginaProductosActual - 1) * filasProductos
+  const productosPaginados = productosFiltrados.slice(indiceProductos, indiceProductos + filasProductos)
 
   const texto = busqueda.trim().toLowerCase()
 
@@ -465,6 +468,22 @@ export function ResumenPage() {
         ganancia: number
         prendasCount: number
         articulosIds: Set<string>
+        comprasDetalle: Array<{
+          id: string
+          codigo: string
+          fecha: string
+          proveedor: string
+          rollos: number
+          total: number
+        }>
+        articulosDetalle: Array<{
+          id: string
+          codigo: string
+          descripcion: string
+          prendas: number
+          venta: number
+          ganancia: number
+        }>
       }
     >()
     const keyPorCompraCodigo = new Map<string, string>()
@@ -491,10 +510,20 @@ export function ResumenPage() {
         ganancia: 0,
         prendasCount: 0,
         articulosIds: new Set<string>(),
+        comprasDetalle: [],
+        articulosDetalle: [],
       }
       actual.gastoTela += gastoCompra
       actual.comprasCount += 1
       actual.rollosComprados += rollosCompra
+      actual.comprasDetalle.push({
+        id: compra.id,
+        codigo: compra.codigo || '',
+        fecha: compra.fecha || '',
+        proveedor: compra.proveedorNombre || '',
+        rollos: rollosCompra,
+        total: gastoCompra,
+      })
       mapa.set(key, actual)
 
       const codigoNorm = (compra.codigo || '').trim().toLowerCase()
@@ -602,10 +631,21 @@ export function ResumenPage() {
               : costoDestinos > 0
                 ? destino.gastoTela / costoDestinos
                 : 1 / destinos.length
-          destino.venta += ventaArt * fraccion * pesoDestino
-          destino.ganancia += gananciaArt * fraccion * pesoDestino
-          destino.prendasCount += art.cantidad * fraccion * pesoDestino
+          const ventaAtribuida = ventaArt * fraccion * pesoDestino
+          const gananciaAtribuida = gananciaArt * fraccion * pesoDestino
+          const prendasAtribuidas = art.cantidad * fraccion * pesoDestino
+          destino.venta += ventaAtribuida
+          destino.ganancia += gananciaAtribuida
+          destino.prendasCount += prendasAtribuidas
           destino.articulosIds.add(art.id)
+          destino.articulosDetalle.push({
+            id: art.id,
+            codigo: art.codigoArticulo || '',
+            descripcion: art.descripcion || art.nombre || '',
+            prendas: prendasAtribuidas,
+            venta: ventaAtribuida,
+            ganancia: gananciaAtribuida,
+          })
         }
       }
     }
@@ -621,6 +661,8 @@ export function ResumenPage() {
         ganancia: t.ganancia,
         prendasCount: Math.round(t.prendasCount),
         articulosCount: t.articulosIds.size,
+        comprasDetalle: t.comprasDetalle,
+        articulosDetalle: t.articulosDetalle,
       }))
       .sort((a, b) => b.ganancia - a.ganancia || b.venta - a.venta || b.gastoTela - a.gastoTela)
   }, [compras, encimadas, productosResumen])
@@ -671,6 +713,90 @@ export function ResumenPage() {
     () => (hoverTelaKey ? telasMostradas.find((t) => t.key === hoverTelaKey) ?? null : null),
     [hoverTelaKey, telasMostradas],
   )
+
+  const [rankingAgrupacion, setRankingAgrupacion] = useState<'tela' | 'proveedor'>('tela')
+  const [margenExpandido, setMargenExpandido] = useState<string | null>(null)
+
+  useEffect(() => {
+    setMargenExpandido(null)
+  }, [rankingAgrupacion])
+
+  const gruposMargen = useMemo(() => {
+    const grupos = new Map<
+      string,
+      {
+        key: string
+        nombre: string
+        gastoTela: number
+        comprasCount: number
+        venta: number
+        ganancia: number
+        prendasCount: number
+        compras: Array<{
+          id: string
+          codigo: string
+          fecha: string
+          proveedor: string
+          rollos: number
+          total: number
+        }>
+        productos: Array<{
+          id: string
+          codigo: string
+          descripcion: string
+          prendas: number
+          venta: number
+          ganancia: number
+        }>
+        telas: Array<{
+          key: string
+          nombre: string
+          gastoTela: number
+          venta: number
+          ganancia: number
+          margen: number
+        }>
+      }
+    >()
+    for (const t of telasAnalisis) {
+      const nombre =
+        rankingAgrupacion === 'tela'
+          ? t.telaNombre
+          : (proveedorPorTela.get(normalizarNombreTela(t.telaNombre)) || '').trim() || 'Sin proveedor'
+      const key = normalizarNombreTela(nombre) || 'sin-proveedor'
+      const actual = grupos.get(key) || {
+        key,
+        nombre,
+        gastoTela: 0,
+        comprasCount: 0,
+        venta: 0,
+        ganancia: 0,
+        prendasCount: 0,
+        compras: [],
+        productos: [],
+        telas: [],
+      }
+      actual.gastoTela += t.gastoTela
+      actual.comprasCount += t.comprasCount
+      actual.venta += t.venta
+      actual.ganancia += t.ganancia
+      actual.prendasCount += t.prendasCount
+      actual.compras.push(...t.comprasDetalle)
+      actual.productos.push(...t.articulosDetalle)
+      actual.telas.push({
+        key: t.key,
+        nombre: t.telaNombre,
+        gastoTela: t.gastoTela,
+        venta: t.venta,
+        ganancia: t.ganancia,
+        margen: t.venta > 0 ? (t.ganancia / t.venta) * 100 : 0,
+      })
+      grupos.set(key, actual)
+    }
+    return Array.from(grupos.values())
+      .map((g) => ({ ...g, margen: g.venta > 0 ? (g.ganancia / g.venta) * 100 : 0 }))
+      .sort((a, b) => b.margen - a.margen || b.ganancia - a.ganancia || b.venta - a.venta)
+  }, [telasAnalisis, proveedorPorTela, rankingAgrupacion])
 
   return (
     <div className="space-y-6">
@@ -887,6 +1013,7 @@ export function ResumenPage() {
               { id: 'productos' as const, label: 'Productos' },
               { id: 'stock' as const, label: 'Disponibilidad de telas' },
               { id: 'rentabilidad' as const, label: 'Rentabilidad por tela' },
+              { id: 'margen' as const, label: 'Margen de ganancia' },
             ]).map((tab) => {
               const activa = seccionActiva === tab.id
               return (
@@ -923,64 +1050,65 @@ export function ResumenPage() {
           <>
             {/* Totales de las telas seleccionadas desde los productos */}
             {telasSeleccionadas.length > 0 && (
-              <div className="border-t border-stone-100 px-4 py-3 sm:px-5">
-                <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      {telasSeleccionadas.map((nombre) => (
-                        <button
-                          key={nombre}
-                          type="button"
-                          onClick={() => toggleTela(nombre)}
-                          title="Quitar esta tela del filtro"
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900"
-                        >
-                          {nombre}
-                          <span className="text-[10px]">✕</span>
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTelasSeleccionadas([])}
-                      className="text-[11px] font-medium text-stone-500 underline-offset-2 hover:text-stone-800 hover:underline"
-                    >
-                      Limpiar ✕
-                    </button>
+              <div className="space-y-2 border-t border-stone-100 px-4 py-3 sm:px-5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2 sm:p-2.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                    Telas
+                  </span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {telasSeleccionadas.map((nombre) => (
+                      <button
+                        key={nombre}
+                        type="button"
+                        onClick={() => toggleTela(nombre)}
+                        title={`Quitar ${nombre} del filtro`}
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                      >
+                        <span className="min-w-0 truncate">{nombre}</span>
+                        <span className="shrink-0 text-[10px]" aria-hidden="true">✕</span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-stone-500">
-                        Venta
-                      </div>
-                      <div className="text-sm font-semibold tabular-nums text-stone-900">
-                        <Money value={totalesSeleccion.venta} />
-                      </div>
+                  <button
+                    type="button"
+                    onClick={() => setTelasSeleccionadas([])}
+                    className="ml-auto whitespace-nowrap text-[11px] font-medium text-amber-700 hover:text-amber-900 hover:underline"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-stone-100 rounded-lg border border-stone-200 bg-white py-2.5 shadow-sm">
+                  <div className="px-2 text-center sm:px-3">
+                    <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
+                      Venta
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-stone-500">
-                        Costo
-                      </div>
-                      <div className="text-sm font-semibold tabular-nums text-amber-900">
-                        <Money value={totalesSeleccion.costo} />
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-stone-500">
-                        Ganancia
-                      </div>
-                      <div className="text-sm font-bold tabular-nums text-emerald-700">
-                        <Money value={totalesSeleccion.ganancia} />
-                      </div>
+                    <div className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular-nums text-stone-900">
+                      <Money value={totalesSeleccion.venta} />
                     </div>
                   </div>
-                  <div className="mt-1.5 text-[10px] text-stone-500">
-                    {telasSeleccionadas.length}{' '}
-                    {telasSeleccionadas.length === 1 ? 'tela' : 'telas'} ·{' '}
-                    {productosFiltrados.length}{' '}
-                    {productosFiltrados.length === 1 ? 'producto' : 'productos'} ·{' '}
-                    {totalesSeleccion.prendas} prendas
+                  <div className="px-2 text-center sm:px-3">
+                    <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
+                      Costo
+                    </div>
+                    <div className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular-nums text-amber-900">
+                      <Money value={totalesSeleccion.costo} />
+                    </div>
                   </div>
+                  <div className="px-2 text-center sm:px-3">
+                    <div className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
+                      Ganancia
+                    </div>
+                    <div className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-emerald-700">
+                      <Money value={totalesSeleccion.ganancia} />
+                    </div>
+                  </div>
+                </div>
+                <div className="text-center text-[10px] text-stone-500">
+                  {telasSeleccionadas.length}{' '}
+                  {telasSeleccionadas.length === 1 ? 'tela' : 'telas'} ·{' '}
+                  {productosFiltrados.length}{' '}
+                  {productosFiltrados.length === 1 ? 'producto' : 'productos'} ·{' '}
+                  {totalesSeleccion.prendas} prendas
                 </div>
               </div>
             )}
@@ -994,7 +1122,7 @@ export function ResumenPage() {
                     : 'Ningún producto usa las telas seleccionadas.'}
                 </div>
               ) : (
-                productosFiltrados.map((p) => {
+                productosPaginados.map((p) => {
                   const telasProducto = telasUnicas(p.telas || [])
                   return (
                     <div
@@ -1089,7 +1217,7 @@ export function ResumenPage() {
                       </td>
                     </tr>
                   ) : (
-                    productosFiltrados.map((p) => {
+                    productosPaginados.map((p) => {
                       const telasProducto = telasUnicas(p.telas || [])
                       return (
                         <tr
@@ -1149,6 +1277,19 @@ export function ResumenPage() {
               </table>
             </div>
 
+            <div className="border-t border-stone-100 px-3 pb-3 pt-3 sm:px-4">
+              <Pagination
+                page={paginaProductosActual}
+                pageSize={filasProductos}
+                totalItems={productosFiltrados.length}
+                onPageChange={setPaginaProductos}
+                onPageSizeChange={(size) => {
+                  setFilasProductos(size)
+                  setPaginaProductos(1)
+                }}
+                itemLabel={productosFiltrados.length === 1 ? 'producto' : 'productos'}
+              />
+            </div>
           </>
         </div>
         )}
@@ -1307,9 +1448,12 @@ export function ResumenPage() {
                   return (
                     <tr
                       key={item.telaId}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setTelaDetalle(item)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTelaDetalle(item) } }}
                       title="Ver colores y rollos"
-                      className="cursor-pointer hover:bg-stone-50/70 transition-colors"
+                      className="cursor-pointer hover:bg-stone-50/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <td className={`${td} font-medium text-stone-900`}>
                         <div>{item.telaNombre}</div>
@@ -1745,6 +1889,226 @@ export function ResumenPage() {
       </div>
         )}
       </div>
+
+        {seccionActiva === 'margen' && (
+      <div className="p-4 sm:p-5">
+        <div className="flex flex-col gap-3 border-b border-stone-100 pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-stone-900">Ranking por margen de ganancia</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Ordenado por mayor margen sobre venta (ganancia / venta), de arriba hacia abajo.
+            </p>
+          </div>
+
+          <div className="grid w-full grid-cols-2 gap-1 rounded-lg border border-stone-200 bg-white p-1 sm:w-auto">
+            {(
+              [
+                ['tela', 'Por tela'],
+                ['proveedor', 'Por proveedor'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRankingAgrupacion(id)}
+                aria-pressed={rankingAgrupacion === id}
+                className={`h-8 rounded-md px-3 text-xs font-medium transition-colors ${
+                  rankingAgrupacion === id
+                    ? 'bg-stone-900 text-white'
+                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {gruposMargen.length === 0 ? (
+          <div className="py-12 text-center text-sm text-stone-400">
+            No hay telas compradas registradas para analizar.
+          </div>
+        ) : (
+          <div className="mt-4 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-sm">
+            <div className="hidden grid-cols-[2rem_minmax(0,1fr)_5.5rem_6rem_6rem] gap-2 border-b border-stone-200 bg-stone-50 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wide text-stone-500 sm:grid">
+              <span>#</span>
+              <span>{rankingAgrupacion === 'tela' ? 'Tela' : 'Proveedor'}</span>
+              <span className="text-right">Margen</span>
+              <span className="text-right">Venta</span>
+              <span className="text-right">Ganancia</span>
+            </div>
+            <div className="divide-y divide-stone-100">
+              {gruposMargen.map((g, idx) => {
+                const abierto = margenExpandido === g.key
+                return (
+                  <div key={g.key}>
+                    <button
+                      type="button"
+                      onClick={() => setMargenExpandido(abierto ? null : g.key)}
+                      aria-expanded={abierto}
+                      className={`grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-stone-50 sm:grid-cols-[2rem_minmax(0,1fr)_5.5rem_6rem_6rem] ${
+                        idx === 0 || abierto ? 'bg-emerald-50/40' : ''
+                      }`}
+                    >
+                      <span
+                        className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
+                          idx === 0 ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-600'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 truncate text-sm font-medium text-stone-900">
+                          <span className="text-[10px] text-stone-400">{abierto ? '▾' : '▸'}</span>
+                          {g.nombre}
+                        </div>
+                        <div className="text-[11px] text-stone-500">
+                          {g.comprasCount} {g.comprasCount === 1 ? 'compra' : 'compras'} ·{' '}
+                          {g.prendasCount.toLocaleString('es-AR')} prendas ·{' '}
+                          <Money value={g.gastoTela} /> en tela
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div
+                          className={`text-sm font-bold tabular-nums ${
+                            g.margen >= 0 ? 'text-emerald-700' : 'text-red-700'
+                          }`}
+                        >
+                          {g.margen.toFixed(1)}%
+                        </div>
+                        <div className="text-[11px] text-stone-400 sm:hidden">margen</div>
+                      </div>
+                      <div className="hidden text-right text-xs font-medium tabular-nums text-stone-700 sm:block">
+                        <Money value={g.venta} />
+                      </div>
+                      <div className="hidden text-right text-xs font-semibold tabular-nums text-emerald-800 sm:block">
+                        <Money value={g.ganancia} />
+                      </div>
+                    </button>
+
+                    {abierto && (
+                      <div className="space-y-3 border-t border-stone-100 bg-stone-50/60 px-3.5 py-3">
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs">
+                          <span className="font-semibold text-emerald-900">
+                            Cómo se compone el margen
+                          </span>
+                          <span className="text-emerald-800">
+                            Ganancia <strong><Money value={g.ganancia} /></strong> ÷ Venta{' '}
+                            <strong><Money value={g.venta} /></strong> ={' '}
+                            <strong className="tabular-nums">{g.margen.toFixed(1)}%</strong>
+                          </span>
+                        </div>
+
+                        {rankingAgrupacion === 'proveedor' && g.telas.length > 0 && (
+                          <div>
+                            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                              Telas ({g.telas.length})
+                            </div>
+                            <div className="max-h-52 divide-y divide-stone-100 overflow-y-auto rounded-lg border border-stone-200 bg-white">
+                              {g.telas.map((t) => (
+                                <div
+                                  key={t.key}
+                                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                                >
+                                  <span className="font-medium text-stone-800">{t.nombre}</span>
+                                  <span className="tabular-nums text-stone-500">
+                                    Gastado <Money value={t.gastoTela} /> · Venta{' '}
+                                    <Money value={t.venta} /> · Ganancia{' '}
+                                    <span className="font-semibold text-emerald-700">
+                                      <Money value={t.ganancia} />
+                                    </span>{' '}
+                                    ·{' '}
+                                    <span className="font-semibold text-emerald-800">
+                                      {t.margen.toFixed(1)}%
+                                    </span>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                            Compras de tela ({g.compras.length})
+                          </div>
+                          {g.compras.length === 0 ? (
+                            <p className="text-xs text-stone-400">Sin compras registradas.</p>
+                          ) : (
+                            <div className="max-h-52 divide-y divide-stone-100 overflow-y-auto rounded-lg border border-stone-200 bg-white">
+                              {g.compras.map((c) => (
+                                <div
+                                  key={c.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-medium text-stone-800">
+                                      {c.codigo || 'Compra'}
+                                    </span>
+                                    <span className="ml-2 text-stone-400">
+                                      {c.fecha}
+                                      {c.proveedor ? ` · ${c.proveedor}` : ''}
+                                    </span>
+                                  </div>
+                                  <span className="tabular-nums text-stone-600">
+                                    {formatRollos(c.rollos)} rollos ·{' '}
+                                    <strong className="text-amber-900">
+                                      <Money value={c.total} />
+                                    </strong>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                            Productos ({g.productos.length})
+                          </div>
+                          {g.productos.length === 0 ? (
+                            <p className="text-xs text-stone-400">
+                              Sin productos que usen esta tela.
+                            </p>
+                          ) : (
+                            <div className="max-h-52 divide-y divide-stone-100 overflow-y-auto rounded-lg border border-stone-200 bg-white">
+                              {g.productos.map((prod) => (
+                                <div
+                                  key={prod.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-medium text-stone-800">
+                                      {prod.codigo || 'Producto'}
+                                    </span>
+                                    {prod.descripcion && (
+                                      <span className="ml-2 text-stone-500">
+                                        {prod.descripcion}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="tabular-nums text-stone-500">
+                                    {Math.round(prod.prendas)} u. · Venta{' '}
+                                    <Money value={prod.venta} /> · Ganancia{' '}
+                                    <strong className="text-emerald-700">
+                                      <Money value={prod.ganancia} />
+                                    </strong>
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+        )}
 
       {costosAbierto && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => setCostosAbierto(false)} role="dialog" aria-modal="true" aria-label="Detalle de costos">
